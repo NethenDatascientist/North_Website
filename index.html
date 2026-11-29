@@ -3,30 +3,744 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ಉತ್ತರ ವಲಯ - ಸಣ್ಣ ನೀರಾವರಿ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ (2026-27)</title>
+  <title>ಉತ್ತರ ವಲಯ — ಸಣ್ಣ ನೀರಾವರಿ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ (2026-27)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
-  <!-- SheetJS for instant Excel (.xlsx) Export -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    :root {
+      --navy-950: #0b192f;
+      --navy-900: #0f2547;
+      --navy-800: #1b3b6f;
+      --brand: #2563eb;
+      --brand-soft: #eff6ff;
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      /* Department Abstract Table Tones */
+      --th-bg: #fff1e2;
+      --th-grant-bg: #ffe2c2;
+      --th-border: #dfbfa0;
+      --num-bg: #f1f5f9;
+      --zone-bg: #fffdf2;
+      --zone-hover: #fef7d6;
+      --zone-sub-bg: #fef0c7;
+      --zone-sub-text: #7c2d12;
+      --sub-bg: #eef4ff;
+      --sub-border: #bfdbfe;
+
+      --green: #15803d;
+      --amber: #d97706;
+      --red: #dc2626;
+      --radius: 10px;
+      --thead-row1-h: 58px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: 'Inter', 'Noto Sans Kannada', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ================= TOP BAR ================= */
+    .topbar {
+      background: linear-gradient(120deg, var(--navy-950) 0%, var(--navy-900) 55%, var(--navy-800) 100%);
+      color: #fff;
+      padding: 10px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 2px 10px rgba(11, 25, 47, 0.18);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .emblem {
+      width: 38px;
+      height: 38px;
+      flex-shrink: 0;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      display: grid;
+      place-items: center;
+      color: #93c5fd;
+    }
+
+    .topbar h1 {
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.3;
+    }
+
+    .subtitle {
+      font-size: 11.5px;
+      color: #cbd5e1;
+      margin-top: 1px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .sync-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: #e2e8f0;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.22);
+    }
+
+    /* ================= MAIN LAYOUT ================= */
+    .container {
+      width: 100%;
+      padding: 12px 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* ================= COMMAND + FILTER CARD ================= */
+    .filter-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      overflow: hidden;
+    }
+
+    .filter-toolbar {
+      padding: 9px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    /* Segmented View Mode Switcher */
+    .view-switcher {
+      display: inline-flex;
+      background: #eef2f6;
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid #dde4ee;
+      gap: 2px;
+    }
+
+    .view-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .view-btn:hover:not(.active) {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.65);
+    }
+
+    .view-btn.active {
+      background: var(--navy-900);
+      color: #fff;
+      box-shadow: 0 1px 4px rgba(15, 37, 71, 0.25);
+    }
+
+    /* Currently Showing Chip */
+    .showing-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      max-width: 100%;
+    }
+
+    .showing-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      opacity: 0.78;
+    }
+
+    #currentlyShowing {
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 340px;
+    }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 6px 11px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .btn:active { transform: translateY(1px); }
+
+    .btn-ghost {
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+      border-color: var(--border-strong);
+    }
+    .btn-ghost:hover { background: #e2e8f0; color: var(--text); }
+
+    .btn-danger {
+      background: #fef2f2;
+      color: #b91c1c;
+      border-color: #fecaca;
+    }
+    .btn-danger:hover { background: #fee2e2; }
+
+    .btn-warning {
+      background: #fffbeb;
+      color: #b45309;
+      border-color: #fcd34d;
+    }
+    .btn-warning:hover { background: #fef3c7; }
+    .btn-warning.active {
+      background: #dc2626;
+      color: #fff;
+      border-color: #b91c1c;
+      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2);
+    }
+
+    .btn-success {
+      background: #15803d;
+      color: #fff;
+    }
+    .btn-success:hover { background: #166534; }
+
+    .btn-primary {
+      background: var(--brand);
+      color: #fff;
+    }
+    .btn-primary:hover { background: #1d4ed8; }
+
+    .btn-outline-light {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    .btn-outline-light:hover { background: rgba(255, 255, 255, 0.18); }
+
+    /* Filters Grid */
+    .filters-grid {
+      padding: 10px 12px 12px;
+      background: #fafbfd;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+      gap: 9px;
+    }
+
+    .filters-grid.collapsed { display: none; }
+
+    .filter-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .filter-field label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding-left: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .filter-field select {
+      width: 100%;
+      padding: 7px 28px 7px 9px;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      background-color: #fff;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+      appearance: none;
+      -webkit-appearance: none;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+    }
+
+    .filter-field select:hover { border-color: #94a3b8; }
+    .filter-field select:focus {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    .filter-field select.active-filter {
+      background-color: #fefce8;
+      border-color: #eab308;
+      color: #854d0e;
+    }
+
+    /* ================= ABSTRACT TABLE CARD ================= */
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .table-hint {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 7px 13px;
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    #rowCountMeta {
+      font-weight: 700;
+      color: var(--navy-900);
+      background: #e2e8f0;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+    }
+
+    .table-wrap {
+      width: 100%;
+      max-height: calc(100vh - 210px);
+      min-height: 420px;
+      overflow: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #94a3b8 #f1f5f9;
+    }
+
+    .table-wrap.expanded {
+      max-height: calc(100vh - 150px);
+    }
+
+    #abstractTable {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Sticky Header Row 1 */
+    #abstractTable thead tr:first-child th {
+      position: sticky;
+      top: 0;
+      z-index: 6;
+      background: var(--th-bg);
+      color: #1e293b;
+      font-weight: 700;
+      font-size: 11.5px;
+      text-align: center;
+      padding: 9px 7px;
+      border-right: 1px solid var(--th-border);
+      border-bottom: 1px solid var(--th-border);
+      min-width: 82px;
+      vertical-align: middle;
+      line-height: 1.3;
+    }
+
+    #abstractTable thead tr:first-child th.col-st { min-width: 48px; }
+    #abstractTable thead tr:first-child th.col-grant {
+      min-width: 112px;
+      background: var(--th-grant-bg);
+    }
+
+    /* Sticky Column Numbers Row 2 (auto-positioned right below Row 1) */
+    #abstractTable thead tr.num-row th {
+      position: sticky;
+      top: var(--thead-row1-h);
+      z-index: 6;
+      background: var(--num-bg);
+      color: #475569;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-align: center;
+      padding: 4px 6px;
+      border-right: 1px solid var(--border-strong);
+      border-bottom: 2px solid #94a3b8;
+    }
+
+    /* Sticky Left 3 Columns */
+    .sticky-c1 { position: sticky; left: 0; z-index: 5; min-width: 50px !important; width: 50px; }
+    .sticky-c2 { position: sticky; left: 50px; z-index: 5; min-width: 112px !important; }
+    .sticky-c3 {
+      position: sticky;
+      left: 162px;
+      z-index: 5;
+      min-width: 132px !important;
+      box-shadow: 3px 0 6px -2px rgba(15, 23, 42, 0.08);
+    }
+
+    #abstractTable thead th.sticky-c1,
+    #abstractTable thead th.sticky-c2,
+    #abstractTable thead th.sticky-c3 { z-index: 12; }
+
+    /* Table Cells */
+    #abstractTable tbody td,
+    #abstractTable tfoot td {
+      padding: 7px 8px;
+      border-right: 1px solid #e6ecf2;
+      border-bottom: 1px solid #e6ecf2;
+      text-align: right;
+      white-space: nowrap;
+      background: #fff;
+      color: var(--text);
+    }
+
+    #abstractTable tbody td.center { text-align: center; }
+    #abstractTable tbody td.left { text-align: left; font-weight: 600; }
+
+    #abstractTable tbody tr.data-row {
+      cursor: pointer;
+      transition: background-color 0.1s ease;
+    }
+
+    #abstractTable tbody tr.data-row:nth-child(even) td { background: #fbfcfe; }
+    #abstractTable tbody tr.data-row:hover td { background: #eaf4ff !important; }
+
+    .grant-combined {
+      display: block;
+      font-size: 9.5px;
+      color: #b45309;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    /* North Zone Top Summary Block */
+    #abstractTable tbody tr.zone-row td { background: var(--zone-bg); }
+    #abstractTable tbody tr.zone-row:hover td { background: var(--zone-hover) !important; }
+
+    #abstractTable tbody tr.zone-subtotal td {
+      background: var(--zone-sub-bg) !important;
+      color: var(--zone-sub-text);
+      font-weight: 700;
+      border-top: 1.5px solid #f59e0b;
+      border-bottom: 2.5px solid #d97706;
+    }
+
+    /* Division / Mathakshethra / Taluk Subtotal Row */
+    #abstractTable tbody tr.subtotal-row:not(.zone-subtotal) td {
+      background: var(--sub-bg);
+      color: var(--navy-900);
+      font-weight: 700;
+      border-top: 1.5px solid #93c5fd;
+      border-bottom: 2px solid #60a5fa;
+    }
+
+    /* Sticky Grand Total Footer */
+    #abstractTable tfoot tr.grand-row td {
+      position: sticky;
+      bottom: 0;
+      z-index: 8;
+      background: var(--navy-900);
+      color: #fff;
+      font-weight: 700;
+      border-top: 2px solid #020617;
+      border-right: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 8px 8px;
+    }
+
+    #abstractTable tfoot tr.grand-row td.sticky-c1,
+    #abstractTable tfoot tr.grand-row td.sticky-c2,
+    #abstractTable tfoot tr.grand-row td.sticky-c3 { z-index: 13; }
+
+    /* ================= DRILL-DOWN MODAL ================= */
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 16px;
+    }
+
+    .modal.hidden { display: none; }
+
+    .modal-dialog {
+      background: #fff;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 1340px;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+      border: 1px solid var(--border);
+    }
+
+    .modal-header {
+      background: var(--navy-900);
+      color: #fff;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .modal-header h3 { font-size: 14.5px; font-weight: 700; }
+
+    .modal-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal-controls input {
+      padding: 7px 11px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.96);
+      min-width: 260px;
+      font-family: inherit;
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    .modal-controls input:focus {
+      box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.45);
+    }
+
+    .modal-body { overflow: auto; flex: 1; }
+
+    .detail-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .detail-table th {
+      position: sticky;
+      top: 0;
+      background: #f1f5f9;
+      color: var(--navy-900);
+      font-weight: 700;
+      padding: 9px 8px;
+      text-align: left;
+      border-bottom: 2px solid #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .detail-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: top;
+    }
+
+    .detail-table tbody tr:hover td { background: #f8fafc; }
+    .detail-table td.work-name { min-width: 290px; max-width: 440px; white-space: normal; line-height: 1.45; }
+
+    /* ================= LOADING OVERLAY ================= */
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(248, 250, 252, 0.88);
+      backdrop-filter: blur(2px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      z-index: 100;
+      font-weight: 600;
+      color: var(--navy-900);
+    }
+
+    .loading-overlay.hidden { display: none; }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3.5px solid #cbd5e1;
+      border-top-color: var(--brand);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ================= PRINT / PDF ================= */
+    .print-only { display: none; }
+
+    @media print {
+      @page { size: A3 landscape; margin: 8mm; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; text-align: center; margin-bottom: 8px; }
+      .print-header h2 { font-size: 13pt; color: #000; }
+      .print-header p { font-size: 9.5pt; color: #334155; margin-top: 2px; }
+      body { background: #fff; font-size: 8.5pt; }
+      .container { padding: 0; }
+      .table-card { border: none; box-shadow: none; }
+      .table-wrap { max-height: none; overflow: visible; }
+      .sticky-c1, .sticky-c2, .sticky-c3,
+      #abstractTable thead th,
+      #abstractTable tfoot tr.grand-row td {
+        position: static !important;
+        box-shadow: none !important;
+      }
+      #abstractTable { font-size: 7.8pt; }
+      #abstractTable th, #abstractTable td {
+        padding: 3.5px 4px;
+        border: 1px solid #475569 !important;
+      }
+      #abstractTable thead tr:first-child th {
+        background: #fff1e2 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      #abstractTable tbody tr.zone-subtotal td {
+        background: #fef0c7 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      #abstractTable tbody tr.subtotal-row:not(.zone-subtotal) td {
+        background: #eef4ff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      #abstractTable tfoot tr.grand-row td {
+        background: #0f2547 !important;
+        color: #fff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .sticky-c1, .sticky-c2, .sticky-c3 { position: static; box-shadow: none; }
+      .container { padding: 8px 10px; }
+      .topbar { padding: 10px 12px; }
+      .modal-controls input { min-width: 170px; }
+    }
+  </style>
 </head>
 <body>
   <!-- TOP HEADER -->
   <header class="topbar no-print">
     <div class="topbar-left">
-      <div class="emblem">MI</div>
+      <div class="emblem" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+        </svg>
+      </div>
       <div>
         <h1>ಸಣ್ಣ ನೀರಾವರಿ ಮತ್ತು ಅಂತರ್ಜಲ ಅಭಿವೃದ್ಧಿ ಇಲಾಖೆ — ಉತ್ತರ ವಲಯ, ವಿಜಯಪುರ</h1>
-        <p class="subtitle">2026-27ನೇ ಸಾಲಿನ ಮುಂದುವರೆದ ಹಾಗೂ ಹೊಸ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ (Abstract Dashboard) • ಎಲ್ಲಾ ಮೊತ್ತಗಳು ಲಕ್ಷಗಳಲ್ಲಿ (₹ Lakhs)</p>
+        <p class="subtitle">2026-27ನೇ ಸಾಲಿನ ಮುಂದುವರೆದ ಹಾಗೂ ಹೊಸ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ • ಎಲ್ಲಾ ಮೊತ್ತಗಳು ಲಕ್ಷಗಳಲ್ಲಿ (₹ Lakhs)</p>
       </div>
     </div>
+
     <div class="topbar-right">
       <div class="sync-badge">
         <span class="dot" id="liveDot"></span>
         <span id="syncTime">ಲೋಡ್ ಆಗುತ್ತಿದೆ...</span>
       </div>
-      <button id="btnRefresh" class="btn btn-outline-light" title="Refresh from Firebase">↻ Refresh</button>
+      <button id="btnRefresh" class="btn btn-outline-light" title="Refresh data from Firebase">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+        Refresh
+      </button>
     </div>
   </header>
 
@@ -37,29 +751,39 @@
   </div>
 
   <main class="container">
-    <!-- FILTER PANEL (Matches Spreadsheet Screenshot Controls) -->
+    <!-- COMMAND BAR + FILTER PANEL -->
     <section class="filter-panel no-print">
       <div class="filter-toolbar">
-        <div class="toolbar-actions">
+        <div class="toolbar-left">
           <div class="view-switcher" role="group" aria-label="Abstract View Mode">
             <button type="button" class="view-btn active" data-mode="division">Division Wise</button>
             <button type="button" class="view-btn" data-mode="mathakshethra">Mathakshethra Wise</button>
             <button type="button" class="view-btn" data-mode="taluk">Taluk Wise</button>
           </div>
-          <button id="btnReset" class="btn btn-danger">↺ RESET</button>
-          <button id="btnOverdue" class="btn btn-warning">⚠ OVERDUE</button>
+
+          <div class="showing-pill">
+            <span class="showing-label">Showing:</span>
+            <strong id="currentlyShowing">All Works</strong>
+          </div>
+        </div>
+
+        <div class="toolbar-actions">
+          <button type="button" id="btnToggleFilters" class="btn btn-ghost" title="Show or Hide Filters">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+            </svg>
+            <span id="toggleFiltersLabel">Hide Filters</span>
+          </button>
+          <button id="btnOverdue" class="btn btn-warning">⚠ Overdue</button>
+          <button id="btnReset" class="btn btn-danger">↺ Reset</button>
           <button id="btnExcel" class="btn btn-success">⬇ Excel</button>
           <button id="btnPdf" class="btn btn-primary">🖨 Print / PDF</button>
         </div>
-        <div class="showing-pill">
-          <span class="showing-label">CURRENTLY SHOWING:</span>
-          <strong id="currentlyShowing">All Works</strong>
-        </div>
       </div>
 
-      <div class="filters-grid">
+      <div class="filters-grid" id="filtersGrid">
         <div class="filter-field">
-          <label for="fSF">S / F FILTER</label>
+          <label for="fSF">S / F</label>
           <select id="fSF">
             <option value="ALL">ALL</option>
             <option value="S">S (ಮುಂದುವರೆದ)</option>
@@ -68,7 +792,7 @@
         </div>
 
         <div class="filter-field">
-          <label for="fStatus">PROGRESS STATUS FILTER</label>
+          <label for="fStatus">ಪ್ರಗತಿ ಹಂತ (Status)</label>
           <select id="fStatus">
             <option value="ALL">ALL</option>
             <option value="CP">CP</option>
@@ -83,32 +807,32 @@
         </div>
 
         <div class="filter-field">
-          <label for="fLekka">ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ FILTER</label>
+          <label for="fLekka">ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ</label>
           <select id="fLekka"><option value="ALL">ALL</option></select>
         </div>
 
         <div class="filter-field">
-          <label for="fDiv">ವಿಭಾಗ FILTER</label>
+          <label for="fDiv">ವಿಭಾಗ (Division)</label>
           <select id="fDiv"><option value="ALL">ALL</option></select>
         </div>
 
         <div class="filter-field">
-          <label for="fDist">ಜಿಲ್ಲೆ FILTER</label>
+          <label for="fDist">ಜಿಲ್ಲೆ (District)</label>
           <select id="fDist"><option value="ALL">ALL</option></select>
         </div>
 
         <div class="filter-field">
-          <label for="fTaluk">ತಾಲ್ಲೂಕು FILTER</label>
+          <label for="fTaluk">ತಾಲ್ಲೂಕು (Taluk)</label>
           <select id="fTaluk"><option value="ALL">ALL</option></select>
         </div>
 
         <div class="filter-field">
-          <label for="fConst">ಮತಕ್ಷೇತ್ರ FILTER</label>
+          <label for="fConst">ಮತಕ್ಷೇತ್ರ (Constituency)</label>
           <select id="fConst"><option value="ALL">ALL</option></select>
         </div>
 
         <div class="filter-field">
-          <label for="fEstRange">ಮೂಲ ಅಂದಾಜು ಮೊತ್ತ (RANGE)</label>
+          <label for="fEstRange">ಮೂಲ ಅಂದಾಜು ಮೊತ್ತ (Range)</label>
           <select id="fEstRange">
             <option value="ALL">ALL</option>
             <option value="0-10">Up to 10 Lakhs</option>
@@ -121,7 +845,7 @@
         </div>
 
         <div class="filter-field">
-          <label for="fOverdueRange">Overdue (Ranges in years)</label>
+          <label for="fOverdueRange">Overdue (Years)</label>
           <select id="fOverdueRange">
             <option value="ALL">ALL</option>
             <option value="OVERDUE_ANY">All Overdue Works</option>
@@ -137,34 +861,25 @@
           <label for="fGoRange">ಸರ್ಕಾರದ ಆದೇಶ ದಿನಾಂಕ (FY)</label>
           <select id="fGoRange"><option value="ALL">ALL</option></select>
         </div>
-          <div class="filter-field">
-          <label for="fWoYear">ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ</label>
-          <select id="fWoYear">
-            <option value="ALL">ALL</option>
-            <option value="ISSUED">Issued (Any Date)</option>
-            <option value="BLANK">Not Issued (Blank)</option>
-            <optgroup label="Specific Year" id="woYearsGroup"></optgroup>
-          </select>
-        </div>
+
         <div class="filter-field">
-          <label for="fWoYear">ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ</label>
+          <label for="fWoYear">ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ (FY)</label>
           <select id="fWoYear">
             <option value="ALL">ALL</option>
             <option value="ISSUED">Issued (Any Date)</option>
             <option value="BLANK">Not Issued (Blank)</option>
-            <optgroup label="Specific Year" id="woYearsGroup"></optgroup>
           </select>
         </div>
       </div>
     </section>
 
-    <!-- ABSTRACT TABLE (ALL 25 COLUMNS FROM SCREENSHOTS) -->
+    <!-- ABSTRACT TABLE -->
     <section class="table-card">
       <div class="table-hint no-print">
-        <span>💡 ಯಾವುದೇ ಸಾಲಿನ ಮೇಲೆ ಕ್ಲಿಕ್ ಮಾಡಿದರೆ ಆ ವಿಭಾಗ ಮತ್ತು ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆಯ ಎಲ್ಲಾ ಕಾಮಗಾರಿಗಳ ವಿವರ ತೆರೆಯುತ್ತದೆ.</span>
+        <span>ಯಾವುದೇ ಸಾಲಿನ ಮೇಲೆ ಕ್ಲಿಕ್ ಮಾಡಿದರೆ ಆ ವಿಭಾಗ ಮತ್ತು ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆಯ ಎಲ್ಲಾ ಕಾಮಗಾರಿಗಳ ವಿವರ ತೆರೆಯುತ್ತದೆ.</span>
         <span id="rowCountMeta">0 ಸಾಲುಗಳು</span>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" id="tableWrap">
         <table id="abstractTable">
           <thead id="abstractHead"></thead>
           <tbody id="abstractBody"></tbody>
@@ -174,7 +889,7 @@
     </section>
   </main>
 
-  <!-- DRILL-DOWN MODAL FOR INDIVIDUAL WORKS -->
+  <!-- DRILL-DOWN MODAL -->
   <div id="workModal" class="modal hidden no-print">
     <div class="modal-dialog">
       <div class="modal-header">
@@ -213,8 +928,41 @@
   <!-- LOADING OVERLAY -->
   <div id="loadingOverlay" class="loading-overlay">
     <div class="spinner"></div>
-    <p>Firebase ನಿಂದ ಉತ್ತರ ವಲಯದ ದತ್ತಾಂಶವನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...</p>
+    <p>ಉತ್ತರ ವಲಯದ ದತ್ತಾಂಶವನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...</p>
   </div>
+
+  <!-- UI POLISH HELPERS (Filter Collapse, Exact Sticky Header Offset, Escape Key) -->
+  <script>
+    (function () {
+      const btnToggle = document.getElementById('btnToggleFilters');
+      const grid = document.getElementById('filtersGrid');
+      const label = document.getElementById('toggleFiltersLabel');
+      const wrap = document.getElementById('tableWrap');
+
+      btnToggle.addEventListener('click', () => {
+        const isCollapsed = grid.classList.toggle('collapsed');
+        wrap.classList.toggle('expanded', isCollapsed);
+        label.textContent = isCollapsed ? 'Show Filters' : 'Hide Filters';
+      });
+
+      // Keep column-number row stuck flush right below row 1 regardless of text wrapping
+      const thead = document.getElementById('abstractHead');
+      function syncStickyHeaderOffset() {
+        const firstRow = thead.querySelector('tr:first-child');
+        if (firstRow) {
+          const h = Math.ceil(firstRow.getBoundingClientRect().height);
+          if (h > 0) document.documentElement.style.setProperty('--thead-row1-h', h + 'px');
+        }
+      }
+      new MutationObserver(syncStickyHeaderOffset).observe(thead, { childList: true, subtree: true });
+      window.addEventListener('resize', syncStickyHeaderOffset);
+
+      // Close modal on Escape key
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') document.getElementById('workModal').classList.add('hidden');
+      });
+    })();
+  </script>
 
   <script src="app.js"></script>
 </body>
