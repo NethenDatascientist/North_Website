@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="kn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ಉತ್ತರ ವಲಯ - ಸಣ್ಣ ನೀರಾವರಿ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ (2026-27)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- SheetJS for instant Excel (.xlsx) Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <!-- TOP HEADER -->
+  <header class="topbar no-print">
+    <div class="topbar-left">
+      <div class="emblem">MI</div>
+      <div>
+        <h1>ಸಣ್ಣ ನೀರಾವರಿ ಮತ್ತು ಅಂತರ್ಜಲ ಅಭಿವೃದ್ಧಿ ಇಲಾಖೆ — ಉತ್ತರ ವಲಯ, ವಿಜಯಪುರ</h1>
+        <p class="subtitle">2026-27ನೇ ಸಾಲಿನ ಮುಂದುವರೆದ ಹಾಗೂ ಹೊಸ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ (Abstract Dashboard) • ಎಲ್ಲಾ ಮೊತ್ತಗಳು ಲಕ್ಷಗಳಲ್ಲಿ (₹ Lakhs)</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="sync-badge">
+        <span class="dot" id="liveDot"></span>
+        <span id="syncTime">ಲೋಡ್ ಆಗುತ್ತಿದೆ...</span>
+      </div>
+      <label class="pull-toggle" title="DATA PULL / PAUSE CHECKBOX">
+        <input type="checkbox" id="chkLivePull" checked />
+        <span class="toggle-track"></span>
+        <span class="toggle-label">DATA PULL</span>
+      </label>
+      <button id="btnRefresh" class="btn btn-outline-light" title="Refresh from Firebase">↻ Refresh</button>
+    </div>
+  </header>
+
+  <!-- PRINT-ONLY HEADER -->
+  <div class="print-only print-header">
+    <h2>ಸಣ್ಣ ನೀರಾವರಿ ಮತ್ತು ಅಂತರ್ಜಲ ಅಭಿವೃದ್ಧಿ ಇಲಾಖೆ — ಉತ್ತರ ವಲಯ, ವಿಜಯಪುರ</h2>
+    <p id="printSubtitle">2026-27ನೇ ಸಾಲಿನ ಮುಂದುವರೆದ ಹಾಗೂ ಹೊಸ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ (₹ Lakhs)</p>
+  </div>
+
+  <main class="container">
+    <!-- KPI CARDS -->
+    <section class="kpi-grid no-print">
+      <div class="kpi-card">
+        <span class="kpi-label">ಒಟ್ಟು ಕಾಮಗಾರಿಗಳು</span>
+        <strong class="kpi-value" id="kpiWorks">—</strong>
+        <span class="kpi-sub" id="kpiWorksSub">ಮುಂದುವರೆದ: 0 | ಹೊಸ: 0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">ಒಟ್ಟು ಅಂದಾಜು ಮೊತ್ತ (₹ Lakhs)</span>
+        <strong class="kpi-value" id="kpiEst">—</strong>
+        <span class="kpi-sub" id="kpiRevSub">ಪರಿಷ್ಕೃತ: ₹ 0.00 L</span>
+      </div>
+      <div class="kpi-card accent-blue">
+        <span class="kpi-label">2026-27 ಹಂಚಿಕೆಯಾದ ಅನುದಾನ</span>
+        <strong class="kpi-value" id="kpiGrant">—</strong>
+        <span class="kpi-sub">ABSTRACT_N (Combined Counted Once)</span>
+      </div>
+      <div class="kpi-card accent-green">
+        <span class="kpi-label">ಒಟ್ಟಾರೆ ವೆಚ್ಚ (₹ Lakhs)</span>
+        <strong class="kpi-value" id="kpiExp">—</strong>
+        <span class="kpi-sub" id="kpiExpSub">2026-27 ವೆಚ್ಚ: ₹ 0.00 L</span>
+      </div>
+      <div class="kpi-card accent-amber">
+        <span class="kpi-label">ಪೂರ್ಣಗೊಳಿಸಲು ಬೇಕಾಗುವ ಬಾಕಿ ಮೊತ್ತ</span>
+        <strong class="kpi-value" id="kpiBal">—</strong>
+        <span class="kpi-sub" id="kpiPendSub">ಬಾಕಿ ಬಿಲ್: ₹ 0.00 L</span>
+      </div>
+    </section>
+
+    <!-- FILTER PANEL (Matches Spreadsheet Screenshot Controls) -->
+    <section class="filter-panel no-print">
+      <div class="filter-toolbar">
+        <div class="toolbar-actions">
+          <button id="btnReset" class="btn btn-danger">↺ RESET FILTERS</button>
+          <button id="btnOverdue" class="btn btn-warning">⚠ OVERDUE WORKS</button>
+          <button id="btnExcel" class="btn btn-success">⬇ Download Excel (.xlsx)</button>
+          <button id="btnPdf" class="btn btn-primary">🖨 Print / Save PDF</button>
+        </div>
+        <div class="showing-pill">
+          <span class="showing-label">CURRENTLY SHOWING:</span>
+          <strong id="currentlyShowing">All Works</strong>
+        </div>
+      </div>
+
+      <div class="filters-grid">
+        <div class="filter-field">
+          <label for="fSF">S / F FILTER</label>
+          <select id="fSF">
+            <option value="ALL">ALL</option>
+            <option value="S">S (ಮುಂದುವರೆದ)</option>
+            <option value="F">F (ಹೊಸ)</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label for="fStatus">PROGRESS STATUS FILTER</label>
+          <select id="fStatus">
+            <option value="ALL">ALL</option>
+            <option value="CP">CP</option>
+            <option value="CF">CF</option>
+            <option value="P">P</option>
+            <option value="TBS">TBS</option>
+            <option value="TP">TP</option>
+            <option value="ETS">ETS</option>
+            <option value="OTH">OTH</option>
+            <option value="CBW">CBW</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label for="fLekka">ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ FILTER</label>
+          <select id="fLekka"><option value="ALL">ALL</option></select>
+        </div>
+
+        <div class="filter-field">
+          <label for="fDiv">ವಿಭಾಗ FILTER</label>
+          <select id="fDiv"><option value="ALL">ALL</option></select>
+        </div>
+
+        <div class="filter-field">
+          <label for="fDist">ಜಿಲ್ಲೆ FILTER</label>
+          <select id="fDist"><option value="ALL">ALL</option></select>
+        </div>
+
+        <div class="filter-field">
+          <label for="fTaluk">ತಾಲ್ಲೂಕು FILTER</label>
+          <select id="fTaluk"><option value="ALL">ALL</option></select>
+        </div>
+
+        <div class="filter-field">
+          <label for="fConst">ಮತಕ್ಷೇತ್ರ FILTER</label>
+          <select id="fConst"><option value="ALL">ALL</option></select>
+        </div>
+
+        <div class="filter-field">
+          <label for="fEstRange">ಮೂಲ ಅಂದಾಜು ಮೊತ್ತ (RANGE)</label>
+          <select id="fEstRange">
+            <option value="ALL">ALL</option>
+            <option value="0-10">Up to 10 Lakhs</option>
+            <option value="10-50">10 – 50 Lakhs</option>
+            <option value="50-100">50 – 100 Lakhs</option>
+            <option value="100-500">100 – 500 Lakhs</option>
+            <option value="500-1000">500 – 1000 Lakhs</option>
+            <option value="1000+">Above 1000 Lakhs</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label for="fOverdueRange">Overdue (Ranges in years)</label>
+          <select id="fOverdueRange">
+            <option value="ALL">ALL</option>
+            <option value="OVERDUE_ANY">All Overdue Works</option>
+            <option value="0-1">&lt; 1 Year Overdue</option>
+            <option value="1-2">1 – 2 Years Overdue</option>
+            <option value="2-3">2 – 3 Years Overdue</option>
+            <option value="3-5">3 – 5 Years Overdue</option>
+            <option value="5+">&gt; 5 Years Overdue</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label for="fGoRange">ಸರ್ಕಾರದ ಆದೇಶ ದಿನಾಂಕ (Years)</label>
+          <select id="fGoRange">
+            <option value="ALL">ALL</option>
+            <optgroup label="Age Ranges">
+              <option value="AGE_0-1">&lt; 1 Year Old</option>
+              <option value="AGE_1-2">1 – 2 Years Old</option>
+              <option value="AGE_2-3">2 – 3 Years Old</option>
+              <option value="AGE_3-5">3 – 5 Years Old</option>
+              <option value="AGE_5+">&gt; 5 Years Old</option>
+            </optgroup>
+            <optgroup label="Specific Year" id="goYearsGroup"></optgroup>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label for="fWoYear">ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ</label>
+          <select id="fWoYear">
+            <option value="ALL">ALL</option>
+            <option value="ISSUED">Issued (Any Date)</option>
+            <option value="BLANK">Not Issued (Blank)</option>
+            <optgroup label="Specific Year" id="woYearsGroup"></optgroup>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABSTRACT TABLE (ALL 25 COLUMNS FROM SCREENSHOTS) -->
+    <section class="table-card">
+      <div class="table-hint no-print">
+        <span>💡 ಯಾವುದೇ ಸಾಲಿನ ಮೇಲೆ ಕ್ಲಿಕ್ ಮಾಡಿದರೆ ಆ ವಿಭಾಗ ಮತ್ತು ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆಯ ಎಲ್ಲಾ ಕಾಮಗಾರಿಗಳ ವಿವರ ತೆರೆಯುತ್ತದೆ.</span>
+        <span id="rowCountMeta">0 ಸಾಲುಗಳು</span>
+      </div>
+      <div class="table-wrap">
+        <table id="abstractTable">
+          <thead>
+            <tr>
+              <th class="sticky-c1">ಕ್ರ.ಸಂ</th>
+              <th class="sticky-c2">ವಲಯ / ವಿಭಾಗ</th>
+              <th class="sticky-c3">ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ</th>
+              <th>ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ</th>
+              <th>ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಅಂದಾಜು ಮೊತ್ತ</th>
+              <th>ಹೊಸ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ</th>
+              <th>ಹೊಸ ಕಾಮಗಾರಿಗಳ ಅಂದಾಜು ಮೊತ್ತ</th>
+              <th>ಒಟ್ಟು ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ</th>
+              <th>ಒಟ್ಟು ಅಂದಾಜು ಮೊತ್ತ</th>
+              <th>ಗುತ್ತಿಗೆ ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)</th>
+              <th>ಪರಿಷ್ಕೃತ ಅಂದಾಜು ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)</th>
+              <th class="col-grant">2026-27ನೇ ಸಾಲಿಗೆ ಹಂಚಿಕೆಯಾದ ಅನುದಾನ</th>
+              <th>ಮಾರ್ಚ್ 2026 ವರೆಗಿನ ವೆಚ್ಚ</th>
+              <th>2026-27ನೇ ಸಾಲಿನ ವೆಚ್ಚ</th>
+              <th>ಒಟ್ಟಾರೆ ವೆಚ್ಚ</th>
+              <th>ಬಾಕಿ ಬಿಲ್ಲಿನ ಮೊತ್ತ</th>
+              <th>ಕಾಮಗಾರಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಲು ಬೇಕಾಗುವ ಬಾಕಿ ಮೊತ್ತ</th>
+              <th class="col-st">CP</th>
+              <th class="col-st">CF</th>
+              <th class="col-st">P</th>
+              <th class="col-st">TBS</th>
+              <th class="col-st">TP</th>
+              <th class="col-st">ETS</th>
+              <th class="col-st">OTH</th>
+              <th class="col-st">CBW</th>
+            </tr>
+          </thead>
+          <tbody id="abstractBody"></tbody>
+          <tfoot id="abstractFoot"></tfoot>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- DRILL-DOWN MODAL FOR INDIVIDUAL WORKS -->
+  <div id="workModal" class="modal hidden no-print">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modalTitle">ಕಾಮಗಾರಿಗಳ ವಿವರ</h3>
+        <div class="modal-controls">
+          <input type="text" id="modalSearch" placeholder="ಕಾಮಗಾರಿ / ತಾಲ್ಲೂಕು / ಮತಕ್ಷೇತ್ರ ಹುಡುಕಿ..." />
+          <button id="modalClose" class="btn btn-danger">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>ಜಿಲ್ಲೆ</th>
+              <th>ತಾಲ್ಲೂಕು</th>
+              <th>ಮತಕ್ಷೇತ್ರ</th>
+              <th>ಕಾಮಗಾರಿಯ ಹೆಸರು</th>
+              <th>S/F</th>
+              <th>ಅಂದಾಜು ಮೊತ್ತ</th>
+              <th>ಪರಿಷ್ಕೃತ ಮೊತ್ತ</th>
+              <th>ಒಟ್ಟಾರೆ ವೆಚ್ಚ</th>
+              <th>ಬಾಕಿ ಮೊತ್ತ</th>
+              <th>GO ದಿನಾಂಕ</th>
+              <th>WO ದಿನಾಂಕ</th>
+              <th>ಮುಕ್ತಾಯ ದಿನಾಂಕ</th>
+              <th>ಹಂತ</th>
+            </tr>
+          </thead>
+          <tbody id="modalBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOADING OVERLAY -->
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="spinner"></div>
+    <p>Firebase ನಿಂದ ಉತ್ತರ ವಲಯದ ದತ್ತಾಂಶವನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...</p>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
