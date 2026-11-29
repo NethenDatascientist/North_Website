@@ -3,18 +3,22 @@ const FIREBASE_DB_URL = "https://mi-north-zone-abstract-default-rtdb.asia-southe
 const FIREBASE_PATH   = "/north_zone.json";
 
 // Compact work array indices (matches Code.gs)
+const CACHE_KEY = 'mi_north_zone_cache_v2';
+
+// Compact array indices (matches updated Code.gs)
 const IX = {
-  DIV: 0, DIST: 1, TALUK: 2, CONST: 3, LEKKA: 4, WORK: 5,
-  SF: 6, EST: 7, GO_DATE: 8, CONT: 9, REV: 10, WO_DATE: 11,
-  DUE_DATE: 12, MAR26: 13, EXP2627: 14, PEND_BILL: 15, STATUS: 16
+  DIV: 0, DIST: 1, TALUK: 2, CONST: 3, LEKKA: 4,
+  SF: 5, EST: 6, GO_DATE: 7, CONT: 8, REV: 9, WO_DATE: 10,
+  DUE_DATE: 11, MAR26: 12, EXP2627: 13, PEND_BILL: 14, STATUS: 15
 };
 
-// State
 let ALL_WORKS = [];
+let WORK_NAMES = null; // Lazy-loaded only when a row is clicked
 let GRANTS = {};
 let LAST_ABSTRACT_ROWS = [];
+let LAST_HEADERS = [];
 let OVERDUE_TOGGLE = false;
-let AUTO_REFRESH_TIMER = null;
+let VIEW_MODE = 'division'; // 'division' | 'mathakshethra' | 'taluk'
 
 // DOM references
 const el = id => document.getElementById(id);
@@ -38,7 +42,14 @@ function parseIsoDate(s) {
 function yearsBetween(dateObj, now) {
   return (now - dateObj) / (365.25 * 24 * 60 * 60 * 1000);
 }
-
+// Returns Financial Year string like "2025-2026" (Apr 1 to Mar 31)
+function getFinancialYear(isoDateStr) {
+  const d = parseIsoDate(isoDateStr);
+  if (!d) return '';
+  const y = d.getFullYear();
+  const m = d.getMonth() + 1; // 1..12
+  return m >= 4 ? `${y}-${y + 1}` : `${y - 1}-${y}`;
+}
 function isWorkOverdue(w, today) {
   const st = w[IX.STATUS];
   if (st === 'CP' || st === 'CF') return false;
@@ -65,35 +76,45 @@ function getGrantMeta(div, lekka) {
 }
 
 // ================= DATA FETCH =================
-async function loadData(showSpinner = true) {
-  if (!el('chkLivePull').checked && !showSpinner) return;
-  if (showSpinner) el('loadingOverlay').classList.remove('hidden');
+function applyLoadedData(data) {
+  ALL_WORKS = data.works;
+  GRANTS = data.grants || {};
+  const updated = data.updatedAt ? new Date(data.updatedAt).toLocaleString('en-IN') : 'Live';
+  el('syncTime').textContent = `Synced: ${updated} (${fmtInt(ALL_WORKS.length)} works)`;
+  populateBaseDropdowns();
+  updateDependentDropdowns();
+  renderDashboard();
+}
 
+async function loadData(forceSpinner = false) {
+  // 1. Instant render from localStorage cache if available
+  const cachedRaw = localStorage.getItem(CACHE_KEY);
+  if (cachedRaw && !forceSpinner) {
+    try {
+      applyLoadedData(JSON.parse(cachedRaw));
+      el('loadingOverlay').classList.add('hidden');
+    } catch (e) {}
+  } else {
+    el('loadingOverlay').classList.remove('hidden');
+  }
+
+  // 2. Fetch fresh data from Firebase in background
   try {
     const url = `${FIREBASE_DB_URL.replace(/\/$/, '')}${FIREBASE_PATH}`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    if (!data || !Array.isArray(data.works)) throw new Error('Run syncToFirebase() in Apps Script.');
 
-    if (!data || !Array.isArray(data.works)) {
-      throw new Error('No works array found in Firebase. Run syncToFirebase() in Apps Script first.');
-    }
-
-    ALL_WORKS = data.works;
-    GRANTS = data.grants || {};
-
-    const updated = data.updatedAt ? new Date(data.updatedAt).toLocaleString('en-IN') : 'Live';
-    el('syncTime').textContent = `Synced: ${updated} (${fmtInt(ALL_WORKS.length)} works)`;
-
-    populateBaseDropdowns();
-    updateDependentDropdowns();
-    renderDashboard();
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch (e) {}
+    WORK_NAMES = null;
+    applyLoadedData(data);
   } catch (err) {
     console.error(err);
-    el('syncTime').textContent = 'Sync Error — Check Firebase URL/Rules';
-    el('abstractBody').innerHTML = `<tr><td colspan="25" class="center" style="padding:24px;color:#dc2626;font-weight:600;">
-      Error loading data: ${err.message}
-    </td></tr>`;
+    if (!ALL_WORKS.length) {
+      el('syncTime').textContent = 'Sync Error';
+      el('abstractBody').innerHTML = `<tr><td colspan="27" class="center" style="padding:24px;color:#dc2626;font-weight:600;">Error: ${err.message}</td></tr>`;
+    }
   } finally {
     el('loadingOverlay').classList.add('hidden');
   }
@@ -118,25 +139,24 @@ function populateBaseDropdowns() {
   fillSelect(filters.div, divs);
   fillSelect(filters.lekka, lekkas);
 
-  // Dynamic years for GO Date & WO Date
-  const goYears = [...new Set(ALL_WORKS.map(w => (w[IX.GO_DATE] || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
-  const woYears = [...new Set(ALL_WORKS.map(w => (w[IX.WO_DATE] || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
+  // Financial Years (e.g. "2025-2026")
+  const goFYs = [...new Set(ALL_WORKS.map(w => getFinancialYear(w[IX.GO_DATE])).filter(Boolean))].sort().reverse();
+  const woFYs = [...new Set(ALL_WORKS.map(w => getFinancialYear(w[IX.WO_DATE])).filter(Boolean))].sort().reverse();
 
-  const goGrp = el('goYearsGroup');
-  goGrp.innerHTML = '';
-  goYears.forEach(y => {
-    const o = document.createElement('option');
-    o.value = `YR_${y}`; o.textContent = `Year ${y}`;
-    goGrp.appendChild(o);
-  });
+  fillSelect(filters.goRange, goFYs);
 
-  const woGrp = el('woYearsGroup');
-  woGrp.innerHTML = '';
-  woYears.forEach(y => {
+  const prevWo = filters.woYear.value;
+  filters.woYear.innerHTML = `
+    <option value="ALL">ALL</option>
+    <option value="ISSUED">Issued (Any Date)</option>
+    <option value="BLANK">Not Issued (Blank)</option>
+  `;
+  woFYs.forEach(fy => {
     const o = document.createElement('option');
-    o.value = `YR_${y}`; o.textContent = `Year ${y}`;
-    woGrp.appendChild(o);
+    o.value = fy; o.textContent = fy;
+    filters.woYear.appendChild(o);
   });
+  filters.woYear.value = ['ALL', 'ISSUED', 'BLANK', ...woFYs].includes(prevWo) ? prevWo : 'ALL';
 }
 
 // Cascading: Division -> District -> Taluk -> Constituency
@@ -205,29 +225,17 @@ function getFilteredWorks() {
       }
     }
 
-    // GO Date range or specific year
+    // GO Date Financial Year filter
     if (fGo !== 'ALL') {
-      const goStr = w[IX.GO_DATE] || '';
-      if (fGo.startsWith('YR_')) {
-        if (!goStr.startsWith(fGo.slice(3))) return false;
-      } else {
-        const d = parseIsoDate(goStr);
-        if (!d) return false;
-        const yrs = yearsBetween(d, today);
-        if (fGo === 'AGE_0-1' && !(yrs < 1)) return false;
-        if (fGo === 'AGE_1-2' && !(yrs >= 1 && yrs < 2)) return false;
-        if (fGo === 'AGE_2-3' && !(yrs >= 2 && yrs < 3)) return false;
-        if (fGo === 'AGE_3-5' && !(yrs >= 3 && yrs < 5)) return false;
-        if (fGo === 'AGE_5+'  && !(yrs >= 5)) return false;
-      }
+      if (getFinancialYear(w[IX.GO_DATE]) !== fGo) return false;
     }
 
-    // Work Order Date filter
+    // Work Order Date Financial Year filter
     if (fWo !== 'ALL') {
       const woStr = w[IX.WO_DATE] || '';
       if (fWo === 'ISSUED' && !woStr) return false;
       if (fWo === 'BLANK' && woStr) return false;
-      if (fWo.startsWith('YR_') && !woStr.startsWith(fWo.slice(3))) return false;
+      if (fWo !== 'ISSUED' && fWo !== 'BLANK' && getFinancialYear(woStr) !== fWo) return false;
     }
 
     return true;
@@ -292,216 +300,266 @@ function updateFilterHighlights() {
   el('printSubtitle').textContent = `2026-27ನೇ ಸಾಲಿನ ಪ್ರಗತಿ ವರದಿ (₹ Lakhs) — Filter: ${label}`;
 }
 
+function buildTableHeader() {
+  const baseMid = VIEW_MODE === 'mathakshethra'
+    ? ['ಮತಕ್ಷೇತ್ರ']
+    : VIEW_MODE === 'taluk'
+      ? ['ಮತಕ್ಷೇತ್ರ', 'ತಾಲ್ಲೂಕು']
+      : [];
+
+  LAST_HEADERS = [
+    'ಕ್ರ.ಸಂ', 'ವಲಯ / ವಿಭಾಗ', ...baseMid, 'ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ',
+    'ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ', 'ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಅಂದಾಜು ಮೊತ್ತ',
+    'ಹೊಸ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ', 'ಹೊಸ ಕಾಮಗಾರಿಗಳ ಅಂದಾಜು ಮೊತ್ತ',
+    'ಒಟ್ಟು ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ', 'ಒಟ್ಟು ಅಂದಾಜು ಮೊತ್ತ',
+    'ಗುತ್ತಿಗೆ ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)', 'ಪರಿಷ್ಕೃತ ಅಂದಾಜು ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)',
+    '2026-27ನೇ ಸಾಲಿಗೆ ಹಂಚಿಕೆಯಾದ ಅನುದಾನ', 'ಮಾರ್ಚ್ 2026 ವರೆಗಿನ ವೆಚ್ಚ',
+    '2026-27ನೇ ಸಾಲಿನ ವೆಚ್ಚ', 'ಒಟ್ಟಾರೆ ವೆಚ್ಚ', 'ಬಾಕಿ ಬಿಲ್ಲಿನ ಮೊತ್ತ',
+    'ಕಾಮಗಾರಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಲು ಬೇಕಾಗುವ ಬಾಕಿ ಮೊತ್ತ',
+    'CP', 'CF', 'P', 'TBS', 'TP', 'ETS', 'OTH', 'CBW'
+  ];
+
+  const thCells = LAST_HEADERS.map((h, i) => {
+    const cls = i === 0 ? 'sticky-c1'
+      : i === 1 ? 'sticky-c2'
+      : i === 2 ? 'sticky-c3'
+      : h.includes('ಹಂಚಿಕೆಯಾದ ಅನುದಾನ') ? 'col-grant'
+      : i >= LAST_HEADERS.length - 8 ? 'col-st' : '';
+    return `<th class="${cls}">${h}</th>`;
+  }).join('');
+
+  const numCells = LAST_HEADERS.map((_, i) => {
+    const cls = i === 0 ? 'sticky-c1' : i === 1 ? 'sticky-c2' : i === 2 ? 'sticky-c3' : '';
+    return `<th class="col-num ${cls}">${i + 1}</th>`;
+  }).join('');
+
+  el('abstractHead').innerHTML = `<tr>${thCells}</tr><tr class="num-row">${numCells}</tr>`;
+}
+
+function metricCellsHtml(b, grantHtml) {
+  return `
+    <td class="center">${b.sCnt}</td><td>${fmt(b.sEst)}</td>
+    <td class="center">${b.fCnt}</td><td>${fmt(b.fEst)}</td>
+    <td class="center"><strong>${b.totCnt}</strong></td><td>${fmt(b.totEst)}</td>
+    <td>${fmt(b.cont)}</td><td>${fmt(b.rev)}</td>
+    <td class="center">${grantHtml}</td>
+    <td>${fmt(b.mar26)}</td><td>${fmt(b.exp2627)}</td>
+    <td><strong>${fmt(b.totExp)}</strong></td><td>${fmt(b.pendBill)}</td>
+    <td><strong>${fmt(b.bal)}</strong></td>
+    <td class="center">${b.CP}</td><td class="center">${b.CF}</td>
+    <td class="center">${b.P}</td><td class="center">${b.TBS}</td>
+    <td class="center">${b.TP}</td><td class="center">${b.ETS}</td>
+    <td class="center">${b.OTH}</td><td class="center">${b.CBW}</td>
+  `;
+}
+
+function metricExportArr(b, grantVal) {
+  return [
+    b.sCnt, Number(fmt(b.sEst)), b.fCnt, Number(fmt(b.fEst)),
+    b.totCnt, Number(fmt(b.totEst)), Number(fmt(b.cont)), Number(fmt(b.rev)),
+    grantVal, Number(fmt(b.mar26)), Number(fmt(b.exp2627)),
+    Number(fmt(b.totExp)), Number(fmt(b.pendBill)), Number(fmt(b.bal)),
+    b.CP, b.CF, b.P, b.TBS, b.TP, b.ETS, b.OTH, b.CBW
+  ];
+}
+
 function renderDashboard() {
+  buildTableHeader();
   updateFilterHighlights();
   const filtered = getFilteredWorks();
-
-  // Group by Division -> Lekkashirshike
-  const divMap = new Map();
-  filtered.forEach(w => {
-    const d = w[IX.DIV];
-    const l = w[IX.LEKKA];
-    if (!divMap.has(d)) divMap.set(d, new Map());
-    const lMap = divMap.get(d);
-    if (!lMap.has(l)) lMap.set(l, { bucket: emptyBucket(), works: [] });
-    const entry = lMap.get(l);
-    addWorkToBucket(entry.bucket, w);
-    entry.works.push(w);
-  });
-
-  const sortedDivs = [...divMap.keys()].sort();
-  const grand = emptyBucket();
   const tbody = el('abstractBody');
   const tfoot = el('abstractFoot');
   tbody.innerHTML = '';
   tfoot.innerHTML = '';
   LAST_ABSTRACT_ROWS = [];
 
-  if (sortedDivs.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="25" class="center" style="padding:28px;color:#64748b;">ಆಯ್ಕೆ ಮಾಡಿದ ಫಿಲ್ಟರ್‌ಗಳಿಗೆ ಯಾವುದೇ ಕಾಮಗಾರಿಗಳು ಕಂಡುಬಂದಿಲ್ಲ.</td></tr>`;
-    updateKpis(grand);
+  const totalCols = LAST_HEADERS.length;
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="${totalCols}" class="center" style="padding:28px;color:#64748b;">ಆಯ್ಕೆ ಮಾಡಿದ ಫಿಲ್ಟರ್‌ಗಳಿಗೆ ಯಾವುದೇ ಕಾಮಗಾರಿಗಳು ಕಂಡುಬಂದಿಲ್ಲ.</td></tr>`;
     el('rowCountMeta').textContent = '0 ಸಾಲುಗಳು';
     return;
   }
 
   let totalDataRows = 0;
+  const grand = emptyBucket();
+  const extraColsCount = VIEW_MODE === 'mathakshethra' ? 1 : VIEW_MODE === 'taluk' ? 2 : 0;
 
-  sortedDivs.forEach(div => {
-    const lMap = divMap.get(div);
-    const sortedLekkas = [...lMap.keys()].sort();
-    const divTotal = emptyBucket();
-    const countedGrantKeys = new Set(); // Ensures SCP & TSP combined grants count ONLY ONCE per division!
-    let slNo = 1;
+  // 1. TOP ZONE SUMMARY BLOCK ("ಉತ್ತರ ವಲಯ") — shown in Division Wise mode when >1 division
+  if (VIEW_MODE === 'division') {
+    const activeDivs = [...new Set(filtered.map(w => w[IX.DIV]))];
+    if (activeDivs.length > 1) {
+      const zoneMap = new Map();
+      filtered.forEach(w => {
+        const l = w[IX.LEKKA];
+        if (!zoneMap.has(l)) zoneMap.set(l, { bucket: emptyBucket(), works: [] });
+        addWorkToBucket(zoneMap.get(l).bucket, w);
+        zoneMap.get(l).works.push(w);
+      });
 
-    sortedLekkas.forEach(lek => {
-      const { bucket, works } = lMap.get(lek);
+      const zoneTotal = emptyBucket();
+      const countedZoneGrants = new Set();
+      let zSl = 1;
+
+      [...zoneMap.keys()].sort().forEach(lek => {
+        const { bucket, works } = zoneMap.get(lek);
+        finalizeBucket(bucket);
+
+        // Sum grants across all active divisions for this lekka
+        let lekGrantSum = 0;
+        let isCombined = false;
+        let gKey = lek;
+        activeDivs.forEach(d => {
+          const gm = getGrantMeta(d, lek);
+          lekGrantSum += gm.value;
+          isCombined = gm.combined;
+          gKey = gm.key;
+        });
+
+        let grantContrib = 0;
+        if (!countedZoneGrants.has(gKey)) {
+          countedZoneGrants.add(gKey);
+          grantContrib = lekGrantSum;
+        }
+        addBucket(zoneTotal, bucket, grantContrib);
+
+        const gHtml = isCombined ? `${fmt(lekGrantSum)}<span class="grant-combined">(Combined)</span>` : fmt(lekGrantSum);
+        const gExp  = isCombined ? `${fmt(lekGrantSum)} (Combined)` : Number(fmt(lekGrantSum));
+
+        const tr = document.createElement('tr');
+        tr.className = 'data-row zone-row';
+        tr.innerHTML = `<td class="sticky-c1 center">${zSl}</td><td class="sticky-c2 left">ಉತ್ತರ ವಲಯ</td><td class="sticky-c3 left">${lek}</td>${metricCellsHtml(bucket, gHtml)}`;
+        tr.addEventListener('click', () => openWorkModal(`ಉತ್ತರ ವಲಯ — ${lek} (${works.length})`, works));
+        tbody.appendChild(tr);
+
+        LAST_ABSTRACT_ROWS.push([zSl, 'ಉತ್ತರ ವಲಯ', lek, ...metricExportArr(bucket, gExp)]);
+        zSl++;
+      });
+
+      const zSub = document.createElement('tr');
+      zSub.className = 'subtotal-row zone-subtotal';
+      zSub.innerHTML = `<td class="sticky-c1"></td><td class="sticky-c2 left" colspan="2">👉 ಉತ್ತರ ವಲಯ ಒಟ್ಟು</td>${metricCellsHtml(zoneTotal, fmt(zoneTotal.grant))}`;
+      tbody.appendChild(zSub);
+      LAST_ABSTRACT_ROWS.push(['', '👉 ಉತ್ತರ ವಲಯ ಒಟ್ಟು', '', ...metricExportArr(zoneTotal, Number(fmt(zoneTotal.grant)))]);
+    }
+  }
+
+  // 2. MAIN GROUPED BLOCKS (Division / Mathakshethra / Taluk)
+  const groupMap = new Map();
+  filtered.forEach(w => {
+    const div = w[IX.DIV];
+    const con = w[IX.CONST] || '—';
+    const tal = w[IX.TALUK] || '—';
+    const lek = w[IX.LEKKA];
+
+    const gKey = VIEW_MODE === 'division' ? div
+      : VIEW_MODE === 'mathakshethra' ? `${div}|||${con}`
+      : `${div}|||${tal}`;
+
+    if (!groupMap.has(gKey)) groupMap.set(gKey, { div, con, tal, lekkas: new Map() });
+    const gObj = groupMap.get(gKey);
+    if (!gObj.lekkas.has(lek)) gObj.lekkas.set(lek, { bucket: emptyBucket(), works: [], consts: new Set() });
+    const lObj = gObj.lekkas.get(lek);
+    addWorkToBucket(lObj.bucket, w);
+    lObj.works.push(w);
+    if (con && con !== '—') lObj.consts.add(con);
+  });
+
+  [...groupMap.keys()].sort().forEach(gKey => {
+    const gObj = groupMap.get(gKey);
+    const subTotal = emptyBucket();
+    const countedGrantKeys = new Set();
+    let sl = 1;
+
+    [...gObj.lekkas.keys()].sort().forEach(lek => {
+      const { bucket, works, consts } = gObj.lekkas.get(lek);
       finalizeBucket(bucket);
 
-      const gMeta = getGrantMeta(div, lek);
-      let grantContribution = 0;
-      if (!countedGrantKeys.has(gMeta.key)) {
-        countedGrantKeys.add(gMeta.key);
-        grantContribution = gMeta.value;
+      // Grants are division-level; show & sum them in Division Wise mode (0 in sub-division modes to avoid double-counting)
+      let gHtml = '—', gExp = 0, grantContrib = 0;
+      if (VIEW_MODE === 'division') {
+        const gm = getGrantMeta(gObj.div, lek);
+        if (!countedGrantKeys.has(gm.key)) {
+          countedGrantKeys.add(gm.key);
+          grantContrib = gm.value;
+        }
+        gHtml = gm.combined ? `${fmt(gm.value)}<span class="grant-combined">(Combined)</span>` : fmt(gm.value);
+        gExp  = gm.combined ? `${fmt(gm.value)} (Combined)` : Number(fmt(gm.value));
       }
 
-      addBucket(divTotal, bucket, grantContribution);
+      addBucket(subTotal, bucket, grantContrib);
 
-      const grantDisplayHtml = gMeta.combined
-        ? `${fmt(gMeta.value)}<span class="grant-combined">(Combined)</span>`
-        : fmt(gMeta.value);
-      const grantExportVal = gMeta.combined ? `${fmt(gMeta.value)} (Combined)` : Number(fmt(gMeta.value));
+      const midCells = VIEW_MODE === 'mathakshethra'
+        ? `<td class="sticky-c3 left">${gObj.con}</td><td class="left">${lek}</td>`
+        : VIEW_MODE === 'taluk'
+          ? `<td class="sticky-c3 left">${[...consts].join(', ') || '—'}</td><td class="left">${gObj.tal}</td><td class="left">${lek}</td>`
+          : `<td class="sticky-c3 left">${lek}</td>`;
+
+      const midExport = VIEW_MODE === 'mathakshethra' ? [gObj.con, lek]
+        : VIEW_MODE === 'taluk' ? [[...consts].join(', ') || '—', gObj.tal, lek]
+        : [lek];
 
       const tr = document.createElement('tr');
       tr.className = 'data-row';
-      tr.innerHTML = `
-        <td class="sticky-c1 center">${slNo}</td>
-        <td class="sticky-c2 left">${div}</td>
-        <td class="sticky-c3 left">${lek}</td>
-        <td class="center">${bucket.sCnt}</td>
-        <td>${fmt(bucket.sEst)}</td>
-        <td class="center">${bucket.fCnt}</td>
-        <td>${fmt(bucket.fEst)}</td>
-        <td class="center"><strong>${bucket.totCnt}</strong></td>
-        <td>${fmt(bucket.totEst)}</td>
-        <td>${fmt(bucket.cont)}</td>
-        <td>${fmt(bucket.rev)}</td>
-        <td class="center">${grantDisplayHtml}</td>
-        <td>${fmt(bucket.mar26)}</td>
-        <td>${fmt(bucket.exp2627)}</td>
-        <td><strong>${fmt(bucket.totExp)}</strong></td>
-        <td>${fmt(bucket.pendBill)}</td>
-        <td><strong>${fmt(bucket.bal)}</strong></td>
-        <td class="center">${bucket.CP}</td>
-        <td class="center">${bucket.CF}</td>
-        <td class="center">${bucket.P}</td>
-        <td class="center">${bucket.TBS}</td>
-        <td class="center">${bucket.TP}</td>
-        <td class="center">${bucket.ETS}</td>
-        <td class="center">${bucket.OTH}</td>
-        <td class="center">${bucket.CBW}</td>
-      `;
-      tr.addEventListener('click', () => openWorkModal(`${div} — ${lek} (${works.length} ಕಾಮಗಾರಿಗಳು)`, works));
+      tr.innerHTML = `<td class="sticky-c1 center">${sl}</td><td class="sticky-c2 left">${gObj.div}</td>${midCells}${metricCellsHtml(bucket, gHtml)}`;
+      const titleLabel = VIEW_MODE === 'division' ? `${gObj.div} — ${lek}`
+        : VIEW_MODE === 'mathakshethra' ? `${gObj.div} / ${gObj.con} — ${lek}`
+        : `${gObj.div} / ${gObj.tal} — ${lek}`;
+      tr.addEventListener('click', () => openWorkModal(`${titleLabel} (${works.length} ಕಾಮಗಾರಿಗಳು)`, works));
       tbody.appendChild(tr);
 
-      LAST_ABSTRACT_ROWS.push([
-        slNo, div, lek,
-        bucket.sCnt, Number(fmt(bucket.sEst)), bucket.fCnt, Number(fmt(bucket.fEst)),
-        bucket.totCnt, Number(fmt(bucket.totEst)), Number(fmt(bucket.cont)), Number(fmt(bucket.rev)),
-        grantExportVal, Number(fmt(bucket.mar26)), Number(fmt(bucket.exp2627)),
-        Number(fmt(bucket.totExp)), Number(fmt(bucket.pendBill)), Number(fmt(bucket.bal)),
-        bucket.CP, bucket.CF, bucket.P, bucket.TBS, bucket.TP, bucket.ETS, bucket.OTH, bucket.CBW
-      ]);
-
-      slNo++;
+      LAST_ABSTRACT_ROWS.push([sl, gObj.div, ...midExport, ...metricExportArr(bucket, gExp)]);
+      sl++;
       totalDataRows++;
     });
 
-    // Division Subtotal Row (👉 ಕಲಬುರಗಿ ಒಟ್ಟು)
-    addBucket(grand, divTotal, divTotal.grant);
+    addBucket(grand, subTotal, subTotal.grant);
+    const subLabel = VIEW_MODE === 'division' ? `👉 ${gObj.div} ಒಟ್ಟು`
+      : VIEW_MODE === 'mathakshethra' ? `👉 ${gObj.con} ಒಟ್ಟು`
+      : `👉 ${gObj.tal} ಒಟ್ಟು`;
+
     const subTr = document.createElement('tr');
     subTr.className = 'subtotal-row';
-    subTr.innerHTML = `
-      <td class="sticky-c1"></td>
-      <td class="sticky-c2 left" colspan="2">👉 ${div} ಒಟ್ಟು</td>
-      <td class="center">${divTotal.sCnt}</td>
-      <td>${fmt(divTotal.sEst)}</td>
-      <td class="center">${divTotal.fCnt}</td>
-      <td>${fmt(divTotal.fEst)}</td>
-      <td class="center">${divTotal.totCnt}</td>
-      <td>${fmt(divTotal.totEst)}</td>
-      <td>${fmt(divTotal.cont)}</td>
-      <td>${fmt(divTotal.rev)}</td>
-      <td class="center">${fmt(divTotal.grant)}</td>
-      <td>${fmt(divTotal.mar26)}</td>
-      <td>${fmt(divTotal.exp2627)}</td>
-      <td>${fmt(divTotal.totExp)}</td>
-      <td>${fmt(divTotal.pendBill)}</td>
-      <td>${fmt(divTotal.bal)}</td>
-      <td class="center">${divTotal.CP}</td>
-      <td class="center">${divTotal.CF}</td>
-      <td class="center">${divTotal.P}</td>
-      <td class="center">${divTotal.TBS}</td>
-      <td class="center">${divTotal.TP}</td>
-      <td class="center">${divTotal.ETS}</td>
-      <td class="center">${divTotal.OTH}</td>
-      <td class="center">${divTotal.CBW}</td>
-    `;
+    subTr.innerHTML = `<td class="sticky-c1"></td><td class="sticky-c2 left" colspan="${2 + extraColsCount}">${subLabel}</td>${metricCellsHtml(subTotal, VIEW_MODE === 'division' ? fmt(subTotal.grant) : '—')}`;
     tbody.appendChild(subTr);
 
-    LAST_ABSTRACT_ROWS.push([
-      '', `👉 ${div} ಒಟ್ಟು`, '',
-      divTotal.sCnt, Number(fmt(divTotal.sEst)), divTotal.fCnt, Number(fmt(divTotal.fEst)),
-      divTotal.totCnt, Number(fmt(divTotal.totEst)), Number(fmt(divTotal.cont)), Number(fmt(divTotal.rev)),
-      Number(fmt(divTotal.grant)), Number(fmt(divTotal.mar26)), Number(fmt(divTotal.exp2627)),
-      Number(fmt(divTotal.totExp)), Number(fmt(divTotal.pendBill)), Number(fmt(divTotal.bal)),
-      divTotal.CP, divTotal.CF, divTotal.P, divTotal.TBS, divTotal.TP, divTotal.ETS, divTotal.OTH, divTotal.CBW
-    ]);
+    const padBlanks = Array(1 + extraColsCount).fill('');
+    LAST_ABSTRACT_ROWS.push(['', subLabel, ...padBlanks, ...metricExportArr(subTotal, VIEW_MODE === 'division' ? Number(fmt(subTotal.grant)) : '')]);
   });
 
-  // Grand Total Row
+  // 3. GRAND TOTAL ROW
   const gTr = document.createElement('tr');
   gTr.className = 'grand-row';
-  gTr.innerHTML = `
-    <td class="sticky-c1"></td>
-    <td class="sticky-c2 left" colspan="2">ಒಟ್ಟು (GRAND TOTAL)</td>
-    <td class="center">${grand.sCnt}</td>
-    <td>${fmt(grand.sEst)}</td>
-    <td class="center">${grand.fCnt}</td>
-    <td>${fmt(grand.fEst)}</td>
-    <td class="center">${grand.totCnt}</td>
-    <td>${fmt(grand.totEst)}</td>
-    <td>${fmt(grand.cont)}</td>
-    <td>${fmt(grand.rev)}</td>
-    <td class="center">${fmt(grand.grant)}</td>
-    <td>${fmt(grand.mar26)}</td>
-    <td>${fmt(grand.exp2627)}</td>
-    <td>${fmt(grand.totExp)}</td>
-    <td>${fmt(grand.pendBill)}</td>
-    <td>${fmt(grand.bal)}</td>
-    <td class="center">${grand.CP}</td>
-    <td class="center">${grand.CF}</td>
-    <td class="center">${grand.P}</td>
-    <td class="center">${grand.TBS}</td>
-    <td class="center">${grand.TP}</td>
-    <td class="center">${grand.ETS}</td>
-    <td class="center">${grand.OTH}</td>
-    <td class="center">${grand.CBW}</td>
-  `;
+  gTr.innerHTML = `<td class="sticky-c1"></td><td class="sticky-c2 left" colspan="${2 + extraColsCount}">ಒಟ್ಟು (GRAND TOTAL)</td>${metricCellsHtml(grand, VIEW_MODE === 'division' ? fmt(grand.grant) : '—')}`;
   tfoot.appendChild(gTr);
 
-  LAST_ABSTRACT_ROWS.push([
-    '', 'ಒಟ್ಟು (GRAND TOTAL)', '',
-    grand.sCnt, Number(fmt(grand.sEst)), grand.fCnt, Number(fmt(grand.fEst)),
-    grand.totCnt, Number(fmt(grand.totEst)), Number(fmt(grand.cont)), Number(fmt(grand.rev)),
-    Number(fmt(grand.grant)), Number(fmt(grand.mar26)), Number(fmt(grand.exp2627)),
-    Number(fmt(grand.totExp)), Number(fmt(grand.pendBill)), Number(fmt(grand.bal)),
-    grand.CP, grand.CF, grand.P, grand.TBS, grand.TP, grand.ETS, grand.OTH, grand.CBW
-  ]);
-
-  updateKpis(grand);
-  el('rowCountMeta').textContent = `${totalDataRows} ಸಾಲುಗಳು • ${sortedDivs.length} ವಿಭಾಗಗಳು`;
-}
-
-function updateKpis(g) {
-  el('kpiWorks').textContent    = fmtInt(g.totCnt);
-  el('kpiWorksSub').textContent = `ಮುಂದುವರೆದ (S): ${fmtInt(g.sCnt)} | ಹೊಸ (F): ${fmtInt(g.fCnt)}`;
-  el('kpiEst').textContent      = `₹ ${Number(fmt(g.totEst)).toLocaleString('en-IN')}`;
-  el('kpiRevSub').textContent   = `ಪರಿಷ್ಕೃತ: ₹ ${Number(fmt(g.rev)).toLocaleString('en-IN')} L`;
-  el('kpiGrant').textContent    = `₹ ${Number(fmt(g.grant)).toLocaleString('en-IN')}`;
-  el('kpiExp').textContent      = `₹ ${Number(fmt(g.totExp)).toLocaleString('en-IN')}`;
-  el('kpiExpSub').textContent   = `2026-27 ವೆಚ್ಚ: ₹ ${Number(fmt(g.exp2627)).toLocaleString('en-IN')} L`;
-  el('kpiBal').textContent      = `₹ ${Number(fmt(g.bal)).toLocaleString('en-IN')}`;
-  el('kpiPendSub').textContent  = `ಬಾಕಿ ಬಿಲ್: ₹ ${Number(fmt(g.pendBill)).toLocaleString('en-IN')} L`;
+  el('rowCountMeta').textContent = `${totalDataRows} ಸಾಲುಗಳು • ${fmtInt(grand.totCnt)} ಕಾಮಗಾರಿಗಳು`;
 }
 
 // ================= WORK DRILL-DOWN MODAL =================
 let MODAL_WORKS = [];
-function openWorkModal(title, works) {
+
+async function ensureWorkNamesLoaded() {
+  if (WORK_NAMES) return;
+  try {
+    const res = await fetch(`${FIREBASE_DB_URL.replace(/\/$/, '')}/north_zone_names.json`);
+    if (res.ok) WORK_NAMES = await res.json();
+  } catch (e) { WORK_NAMES = []; }
+}
+
+async function openWorkModal(title, works) {
   MODAL_WORKS = works;
   el('modalTitle').textContent = title;
   el('modalSearch').value = '';
-  renderModalRows(works);
+  el('modalBody').innerHTML = '<tr><td colspan="14" style="text-align:center;padding:20px;">ಕಾಮಗಾರಿಗಳ ಹೆಸರು ಲೋಡ್ ಆಗುತ್ತಿದೆ...</td></tr>';
   el('workModal').classList.remove('hidden');
+  await ensureWorkNamesLoaded();
+  renderModalRows(works);
+}
+
+function getWorkName(w) {
+  if (!WORK_NAMES) return '—';
+  const idx = ALL_WORKS.indexOf(w);
+  return idx >= 0 ? (WORK_NAMES[idx] || '—') : '—';
 }
 
 function renderModalRows(list) {
@@ -516,7 +574,7 @@ function renderModalRows(list) {
       <td>${w[IX.DIST]}</td>
       <td>${w[IX.TALUK]}</td>
       <td>${w[IX.CONST]}</td>
-      <td class="work-name">${w[IX.WORK]}</td>
+      <td class="work-name">${getWorkName(w)}</td>
       <td>${w[IX.SF]}</td>
       <td>${fmt(w[IX.EST])}</td>
       <td>${fmt(w[IX.REV])}</td>
@@ -540,7 +598,7 @@ el('modalSearch').addEventListener('input', e => {
   const q = e.target.value.trim().toLowerCase();
   if (!q) return renderModalRows(MODAL_WORKS);
   const matched = MODAL_WORKS.filter(w =>
-    (w[IX.WORK] + ' ' + w[IX.DIST] + ' ' + w[IX.TALUK] + ' ' + w[IX.CONST] + ' ' + w[IX.STATUS])
+    (getWorkName(w) + ' ' + w[IX.DIST] + ' ' + w[IX.TALUK] + ' ' + w[IX.CONST] + ' ' + w[IX.STATUS])
       .toLowerCase().includes(q)
   );
   renderModalRows(matched);
@@ -550,26 +608,15 @@ el('modalClose').addEventListener('click', () => el('workModal').classList.add('
 el('workModal').addEventListener('click', e => {
   if (e.target === el('workModal')) el('workModal').classList.add('hidden');
 });
-
 // ================= EXCEL & PDF DOWNLOAD =================
 el('btnExcel').addEventListener('click', () => {
   if (!LAST_ABSTRACT_ROWS.length) return;
-  const headers = [
-    'ಕ್ರ.ಸಂ', 'ವಲಯ / ವಿಭಾಗ', 'ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ',
-    'ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ', 'ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಅಂದಾಜು ಮೊತ್ತ',
-    'ಹೊಸ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ', 'ಹೊಸ ಕಾಮಗಾರಿಗಳ ಅಂದಾಜು ಮೊತ್ತ',
-    'ಒಟ್ಟು ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ', 'ಒಟ್ಟು ಅಂದಾಜು ಮೊತ್ತ',
-    'ಗುತ್ತಿಗೆ ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)', 'ಪರಿಷ್ಕೃತ ಅಂದಾಜು ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)',
-    '2026-27ನೇ ಸಾಲಿಗೆ ಹಂಚಿಕೆಯಾದ ಅನುದಾನ', 'ಮಾರ್ಚ್ 2026 ವರೆಗಿನ ವೆಚ್ಚ',
-    '2026-27ನೇ ಸಾಲಿನ ವೆಚ್ಚ', 'ಒಟ್ಟಾರೆ ವೆಚ್ಚ', 'ಬಾಕಿ ಬಿಲ್ಲಿನ ಮೊತ್ತ',
-    'ಕಾಮಗಾರಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಲು ಬೇಕಾಗುವ ಬಾಕಿ ಮೊತ್ತ',
-    'CP', 'CF', 'P', 'TBS', 'TP', 'ETS', 'OTH', 'CBW'
-  ];
-
+  const colNums = LAST_HEADERS.map((_, i) => i + 1);
   const sheetData = [
     ['ಉತ್ತರ ವಲಯ - ಸಣ್ಣ ನೀರಾವರಿ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ (2026-27)'],
     ['Filter: ' + el('currentlyShowing').textContent],
-    headers,
+    LAST_HEADERS,
+    colNums,
     ...LAST_ABSTRACT_ROWS
   ];
 
@@ -604,15 +651,14 @@ el('btnReset').addEventListener('click', () => {
   renderDashboard();
 });
 
-el('btnRefresh').addEventListener('click', () => loadData(true));
-
-el('chkLivePull').addEventListener('change', e => {
-  el('liveDot').classList.toggle('paused', !e.target.checked);
-  if (e.target.checked) loadData(false);
+document.querySelectorAll('.view-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    VIEW_MODE = btn.dataset.mode;
+    renderDashboard();
+  });
 });
 
-// Initial load + gentle 5-minute auto-refresh when DATA PULL is ON
-loadData(true);
-AUTO_REFRESH_TIMER = setInterval(() => {
-  if (el('chkLivePull').checked) loadData(false);
-}, 5 * 60 * 1000);
+el('btnRefresh').addEventListener('click', () => loadData(true));
+loadData(false);
