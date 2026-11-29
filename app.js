@@ -1,5 +1,5 @@
 // ================= CONFIGURATION =================
-const FIREBASE_DB_URL = "https://YOUR-PROJECT-ID-default-rtdb.asia-southeast1.firebasedatabase.app";
+const FIREBASE_DB_URL = "https://mi-north-zone-abstract-default-rtdb.asia-southeast1.firebasedatabase.app/";
 const FIREBASE_PATH   = "/north_zone.json";
 
 // Compact work array indices (matches Code.gs)
