@@ -314,3 +314,51 @@ body {
 @media (max-width: 768px) {
   .sticky-c1, .sticky-c2, .sticky-c3 { position: static; }
 }
+/* VIEW MODE SEGMENTED SWITCHER */
+.view-switcher {
+  display: inline-flex;
+  background: #e2e8f0;
+  padding: 3px;
+  border-radius: 9px;
+  gap: 3px;
+}
+.view-btn {
+  border: none;
+  background: transparent;
+  color: #334155;
+  padding: 6px 13px;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.view-btn.active {
+  background: var(--navy);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(15, 37, 71, 0.25);
+}
+
+/* COLUMN NUMBERS ROW */
+#abstractTable thead tr.num-row th {
+  top: 44px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+  padding: 4px 6px;
+  border-bottom: 2px solid #94a3b8;
+}
+
+/* NORTH ZONE SUMMARY HIGHLIGHT */
+#abstractTable tbody tr.zone-row td { background: #fffbeb; }
+#abstractTable tbody tr.zone-row:hover td { background: #fef3c7; }
+#abstractTable tbody tr.zone-subtotal td {
+  background: #fde68a;
+  color: #78350f;
+  border-top: 2px solid #d97706;
+  border-bottom: 3px solid #b45309;
+}
+
+/* TALLER TABLE SINCE KPI CARDS ARE REMOVED */
+.table-wrap { max-height: 78vh; }
