@@ -290,14 +290,15 @@ function addBucket(target, src, grantToAdd) {
 function updateFilterHighlights() {
   const activeTags = [];
   Object.entries(filters).forEach(([k, sel]) => {
+    if (!sel) return;
     const isActive = sel.value !== 'ALL';
     sel.classList.toggle('active-filter', isActive);
     if (isActive) activeTags.push(sel.options[sel.selectedIndex].text);
   });
   if (OVERDUE_TOGGLE) activeTags.unshift('Overdue Works');
   const label = activeTags.length ? activeTags.join(' • ') : 'All Works';
-  el('currentlyShowing').textContent = label;
-  el('printSubtitle').textContent = `2026-27ನೇ ಸಾಲಿನ ಪ್ರಗತಿ ವರದಿ (₹ Lakhs) — Filter: ${label}`;
+  if (el('currentlyShowing')) el('currentlyShowing').textContent = label;
+  if (el('printSubtitle')) el('printSubtitle').textContent = `2026-27ನೇ ಸಾಲಿನ ಪ್ರಗತಿ ವರದಿ (₹ Lakhs) — Filter: ${label}`;
 }
 
 function buildTableHeader() {
