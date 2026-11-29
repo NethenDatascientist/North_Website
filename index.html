@@ -51,6 +51,10 @@
           <button id="btnExcel" class="btn btn-success">⬇ Excel</button>
           <button id="btnPdf" class="btn btn-primary">🖨 Print / PDF</button>
         </div>
+        <div class="showing-pill">
+          <span class="showing-label">CURRENTLY SHOWING:</span>
+          <strong id="currentlyShowing">All Works</strong>
+        </div>
       </div>
 
       <div class="filters-grid">
@@ -133,13 +137,13 @@
           <label for="fGoRange">ಸರ್ಕಾರದ ಆದೇಶ ದಿನಾಂಕ (FY)</label>
           <select id="fGoRange"><option value="ALL">ALL</option></select>
         </div>
-
-        <div class="filter-field">
-          <label for="fWoYear">ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ (FY)</label>
+          <div class="filter-field">
+          <label for="fWoYear">ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ</label>
           <select id="fWoYear">
             <option value="ALL">ALL</option>
             <option value="ISSUED">Issued (Any Date)</option>
             <option value="BLANK">Not Issued (Blank)</option>
+            <optgroup label="Specific Year" id="woYearsGroup"></optgroup>
           </select>
         </div>
         <div class="filter-field">
