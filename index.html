@@ -26,11 +26,6 @@
         <span class="dot" id="liveDot"></span>
         <span id="syncTime">ಲೋಡ್ ಆಗುತ್ತಿದೆ...</span>
       </div>
-      <label class="pull-toggle" title="DATA PULL / PAUSE CHECKBOX">
-        <input type="checkbox" id="chkLivePull" checked />
-        <span class="toggle-track"></span>
-        <span class="toggle-label">DATA PULL</span>
-      </label>
       <button id="btnRefresh" class="btn btn-outline-light" title="Refresh from Firebase">↻ Refresh</button>
     </div>
   </header>
@@ -42,47 +37,19 @@
   </div>
 
   <main class="container">
-    <!-- KPI CARDS -->
-    <section class="kpi-grid no-print">
-      <div class="kpi-card">
-        <span class="kpi-label">ಒಟ್ಟು ಕಾಮಗಾರಿಗಳು</span>
-        <strong class="kpi-value" id="kpiWorks">—</strong>
-        <span class="kpi-sub" id="kpiWorksSub">ಮುಂದುವರೆದ: 0 | ಹೊಸ: 0</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">ಒಟ್ಟು ಅಂದಾಜು ಮೊತ್ತ (₹ Lakhs)</span>
-        <strong class="kpi-value" id="kpiEst">—</strong>
-        <span class="kpi-sub" id="kpiRevSub">ಪರಿಷ್ಕೃತ: ₹ 0.00 L</span>
-      </div>
-      <div class="kpi-card accent-blue">
-        <span class="kpi-label">2026-27 ಹಂಚಿಕೆಯಾದ ಅನುದಾನ</span>
-        <strong class="kpi-value" id="kpiGrant">—</strong>
-        <span class="kpi-sub">ABSTRACT_N (Combined Counted Once)</span>
-      </div>
-      <div class="kpi-card accent-green">
-        <span class="kpi-label">ಒಟ್ಟಾರೆ ವೆಚ್ಚ (₹ Lakhs)</span>
-        <strong class="kpi-value" id="kpiExp">—</strong>
-        <span class="kpi-sub" id="kpiExpSub">2026-27 ವೆಚ್ಚ: ₹ 0.00 L</span>
-      </div>
-      <div class="kpi-card accent-amber">
-        <span class="kpi-label">ಪೂರ್ಣಗೊಳಿಸಲು ಬೇಕಾಗುವ ಬಾಕಿ ಮೊತ್ತ</span>
-        <strong class="kpi-value" id="kpiBal">—</strong>
-        <span class="kpi-sub" id="kpiPendSub">ಬಾಕಿ ಬಿಲ್: ₹ 0.00 L</span>
-      </div>
-    </section>
-
     <!-- FILTER PANEL (Matches Spreadsheet Screenshot Controls) -->
     <section class="filter-panel no-print">
       <div class="filter-toolbar">
         <div class="toolbar-actions">
-          <button id="btnReset" class="btn btn-danger">↺ RESET FILTERS</button>
-          <button id="btnOverdue" class="btn btn-warning">⚠ OVERDUE WORKS</button>
-          <button id="btnExcel" class="btn btn-success">⬇ Download Excel (.xlsx)</button>
-          <button id="btnPdf" class="btn btn-primary">🖨 Print / Save PDF</button>
-        </div>
-        <div class="showing-pill">
-          <span class="showing-label">CURRENTLY SHOWING:</span>
-          <strong id="currentlyShowing">All Works</strong>
+          <div class="view-switcher" role="group" aria-label="Abstract View Mode">
+            <button type="button" class="view-btn active" data-mode="division">Division Wise</button>
+            <button type="button" class="view-btn" data-mode="mathakshethra">Mathakshethra Wise</button>
+            <button type="button" class="view-btn" data-mode="taluk">Taluk Wise</button>
+          </div>
+          <button id="btnReset" class="btn btn-danger">↺ RESET</button>
+          <button id="btnOverdue" class="btn btn-warning">⚠ OVERDUE</button>
+          <button id="btnExcel" class="btn btn-success">⬇ Excel</button>
+          <button id="btnPdf" class="btn btn-primary">🖨 Print / PDF</button>
         </div>
       </div>
 
@@ -163,20 +130,18 @@
         </div>
 
         <div class="filter-field">
-          <label for="fGoRange">ಸರ್ಕಾರದ ಆದೇಶ ದಿನಾಂಕ (Years)</label>
-          <select id="fGoRange">
-            <option value="ALL">ALL</option>
-            <optgroup label="Age Ranges">
-              <option value="AGE_0-1">&lt; 1 Year Old</option>
-              <option value="AGE_1-2">1 – 2 Years Old</option>
-              <option value="AGE_2-3">2 – 3 Years Old</option>
-              <option value="AGE_3-5">3 – 5 Years Old</option>
-              <option value="AGE_5+">&gt; 5 Years Old</option>
-            </optgroup>
-            <optgroup label="Specific Year" id="goYearsGroup"></optgroup>
-          </select>
+          <label for="fGoRange">ಸರ್ಕಾರದ ಆದೇಶ ದಿನಾಂಕ (FY)</label>
+          <select id="fGoRange"><option value="ALL">ALL</option></select>
         </div>
 
+        <div class="filter-field">
+          <label for="fWoYear">ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ (FY)</label>
+          <select id="fWoYear">
+            <option value="ALL">ALL</option>
+            <option value="ISSUED">Issued (Any Date)</option>
+            <option value="BLANK">Not Issued (Blank)</option>
+          </select>
+        </div>
         <div class="filter-field">
           <label for="fWoYear">ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ</label>
           <select id="fWoYear">
@@ -197,35 +162,7 @@
       </div>
       <div class="table-wrap">
         <table id="abstractTable">
-          <thead>
-            <tr>
-              <th class="sticky-c1">ಕ್ರ.ಸಂ</th>
-              <th class="sticky-c2">ವಲಯ / ವಿಭಾಗ</th>
-              <th class="sticky-c3">ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ</th>
-              <th>ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ</th>
-              <th>ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಅಂದಾಜು ಮೊತ್ತ</th>
-              <th>ಹೊಸ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ</th>
-              <th>ಹೊಸ ಕಾಮಗಾರಿಗಳ ಅಂದಾಜು ಮೊತ್ತ</th>
-              <th>ಒಟ್ಟು ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ</th>
-              <th>ಒಟ್ಟು ಅಂದಾಜು ಮೊತ್ತ</th>
-              <th>ಗುತ್ತಿಗೆ ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)</th>
-              <th>ಪರಿಷ್ಕೃತ ಅಂದಾಜು ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)</th>
-              <th class="col-grant">2026-27ನೇ ಸಾಲಿಗೆ ಹಂಚಿಕೆಯಾದ ಅನುದಾನ</th>
-              <th>ಮಾರ್ಚ್ 2026 ವರೆಗಿನ ವೆಚ್ಚ</th>
-              <th>2026-27ನೇ ಸಾಲಿನ ವೆಚ್ಚ</th>
-              <th>ಒಟ್ಟಾರೆ ವೆಚ್ಚ</th>
-              <th>ಬಾಕಿ ಬಿಲ್ಲಿನ ಮೊತ್ತ</th>
-              <th>ಕಾಮಗಾರಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಲು ಬೇಕಾಗುವ ಬಾಕಿ ಮೊತ್ತ</th>
-              <th class="col-st">CP</th>
-              <th class="col-st">CF</th>
-              <th class="col-st">P</th>
-              <th class="col-st">TBS</th>
-              <th class="col-st">TP</th>
-              <th class="col-st">ETS</th>
-              <th class="col-st">OTH</th>
-              <th class="col-st">CBW</th>
-            </tr>
-          </thead>
+          <thead id="abstractHead"></thead>
           <tbody id="abstractBody"></tbody>
           <tfoot id="abstractFoot"></tfoot>
         </table>
