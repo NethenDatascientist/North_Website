@@ -593,6 +593,7 @@ function renderDashboard() {
 
   let totalDataRows = 0;
   const grand = emptyBucket();
+  const divRollupMap = new Map();
 
   // 1. TOP ZONE SUMMARY BLOCK ("ಉತ್ತರ ವಲಯ") in Division Wise mode
   if (VIEW_MODE === "division") {
@@ -748,6 +749,44 @@ function renderDashboard() {
 
     LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, subObj));
   });
+  if (VIEW_MODE !== "division") {
+      if (!divRollupMap.has(gObj.div)) {
+        divRollupMap.set(gObj.div, { bucket: emptyBucket(), grantKeys: new Set() });
+      }
+      const dRoll = divRollupMap.get(gObj.div);
+      for (const [lekName, lEntry] of gObj.lekkas.entries()) {
+        const gm = getGrantMeta(gObj.div, lekName);
+        let gAdd = 0;
+        if (!dRoll.grantKeys.has(gm.key)) {
+          dRoll.grantKeys.add(gm.key);
+          gAdd = gm.value;
+        }
+        addBucket(dRoll.bucket, lEntry.bucket, gAdd);
+      }
+
+      const keysList = [...groupMap.keys()].sort();
+      const currIdx = keysList.indexOf(gKey);
+      const nextDiv = currIdx + 1 < keysList.length ? groupMap.get(keysList[currIdx + 1]).div : null;
+
+      if (nextDiv !== gObj.div) {
+        const dSubLabel = `👉 ${gObj.div} ಒಟ್ಟು`;
+        const dSubText = makeSummaryTextMap(visibleCols, gObj.div, dSubLabel);
+        const dSubObj = bucketToMaps(
+          dRoll.bucket,
+          fmt(dRoll.bucket.grant),
+          Number(fmt(dRoll.bucket.grant)),
+          dSubText,
+          dSubText
+        );
+
+        const dTr = document.createElement("tr");
+        dTr.className = "subtotal-row zone-subtotal";
+        dTr.innerHTML = buildRowHtml(visibleCols, dSubObj);
+        tbody.appendChild(dTr);
+
+        LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, dSubObj));
+      }
+    }
 
   // 3. GRAND TOTAL ROW
   const grandGrantHtml = VIEW_MODE === "division" ? fmt(grand.grant) : "-";
