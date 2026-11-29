@@ -6,9 +6,9 @@
   <title>ಉತ್ತರ ವಲಯ — ಸಣ್ಣ ನೀರಾವರಿ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ (2026-27)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+Kannada:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
   <!-- TOP HEADER -->
@@ -21,7 +21,7 @@
       </div>
       <div>
         <h1>ಸಣ್ಣ ನೀರಾವರಿ ಮತ್ತು ಅಂತರ್ಜಲ ಅಭಿವೃದ್ಧಿ ಇಲಾಖೆ — ಉತ್ತರ ವಲಯ, ವಿಜಯಪುರ</h1>
-        <p class="subtitle">2026-27ನೇ ಸಾಲಿನ ಮುಂದುವರೆದ ಹಾಗೂ ಹೊಸ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ • ಎಲ್ಲಾ ಮೊತ್ತಗಳು ಲಕ್ಷಗಳಲ್ಲಿ (₹ Lakhs)</p>
+        <p class="subtitle">2026-27ನೇ ಸಾಲಿನ ಮುಂದುವರೆದ ಹಾಗೂ ಹೊಸ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ (ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)</p>
       </div>
     </div>
 
@@ -43,7 +43,8 @@
   <!-- PRINT-ONLY HEADER -->
   <div class="print-only print-header">
     <h2>ಸಣ್ಣ ನೀರಾವರಿ ಮತ್ತು ಅಂತರ್ಜಲ ಅಭಿವೃದ್ಧಿ ಇಲಾಖೆ — ಉತ್ತರ ವಲಯ, ವಿಜಯಪುರ</h2>
-    <p id="printSubtitle">2026-27ನೇ ಸಾಲಿನ ಮುಂದುವರೆದ ಹಾಗೂ ಹೊಸ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ (₹ Lakhs)</p>
+    <p id="printSubtitle">2026-27ನೇ ಸಾಲಿನ ಮುಂದುವರೆದ ಹಾಗೂ ಹೊಸ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ</p>
+    <div class="print-unit">(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)</div>
   </div>
 
   <main class="container">
@@ -64,7 +65,7 @@
         </div>
 
         <div class="toolbar-actions">
-          <button type="button" id="btnToggleFilters" class="btn btn-ghost" title="Show or Hide Filters">
+          <button type="button" id="btnToggleFilters" class="btn btn-ghost">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
             </svg>
@@ -171,10 +172,22 @@
 
     <!-- ABSTRACT TABLE -->
     <section class="table-card">
-      <div class="table-hint no-print">
-        <span>ಯಾವುದೇ ಸಾಲಿನ ಮೇಲೆ ಕ್ಲಿಕ್ ಮಾಡಿದರೆ ಆ ವಿಭಾಗ ಮತ್ತು ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆಯ ಎಲ್ಲಾ ಕಾಮಗಾರಿಗಳ ವಿವರ ತೆರೆಯುತ್ತದೆ.</span>
-        <span id="rowCountMeta">0 ಸಾಲುಗಳು</span>
+      <!-- Hidden Columns Restore Bar (appears automatically when any column is hidden) -->
+      <div id="hiddenColsBar" class="hidden-cols-bar hidden no-print">
+        <span class="hidden-cols-title">Hidden Columns (Click to Unhide):</span>
+        <div id="hiddenColsList" class="hidden-cols-list"></div>
+        <button type="button" id="btnShowAllCols" class="btn btn-unhide-all">↺ Show All Columns</button>
       </div>
+
+      <!-- Table Top Info Bar with (ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ) -->
+      <div class="table-hint no-print">
+        <span class="hint-text">ಯಾವುದೇ ಸಾಲಿನ ಮೇಲೆ ಕ್ಲಿಕ್ ಮಾಡಿದರೆ ಕಾಮಗಾರಿಗಳ ವಿವರ ತೆರೆಯುತ್ತದೆ • ಕಾಲಂ ಮರೆಮಾಡಲು ಶೀರ್ಷಿಕೆಯ <b>×</b> ಒತ್ತಿರಿ.</span>
+        <div class="table-hint-right">
+          <span class="unit-badge">(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)</span>
+          <span id="rowCountMeta">0 ಸಾಲುಗಳು</span>
+        </div>
+      </div>
+
       <div class="table-wrap" id="tableWrap">
         <table id="abstractTable">
           <thead id="abstractHead"></thead>
@@ -227,7 +240,7 @@
     <p>ಉತ್ತರ ವಲಯದ ದತ್ತಾಂಶವನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...</p>
   </div>
 
-  <!-- UI POLISH HELPERS (Filter Collapse, Exact Sticky Header Offset, Escape Key) -->
+  <!-- UI HELPERS -->
   <script>
     (function () {
       const btnToggle = document.getElementById('btnToggleFilters');
@@ -241,7 +254,7 @@
         label.textContent = isCollapsed ? 'Show Filters' : 'Hide Filters';
       });
 
-      // Keep column-number row stuck flush right below row 1 regardless of text wrapping
+      // Keep pink column-number row flush beneath blue header row
       const thead = document.getElementById('abstractHead');
       function syncStickyHeaderOffset() {
         const firstRow = thead.querySelector('tr:first-child');
@@ -253,7 +266,6 @@
       new MutationObserver(syncStickyHeaderOffset).observe(thead, { childList: true, subtree: true });
       window.addEventListener('resize', syncStickyHeaderOffset);
 
-      // Close modal on Escape key
       document.addEventListener('keydown', e => {
         if (e.key === 'Escape') document.getElementById('workModal').classList.add('hidden');
       });
