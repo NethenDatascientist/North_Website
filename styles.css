@@ -419,15 +419,15 @@ html, body {
 
 .table-wrap {
   width: 100%;
-  max-height: calc(100vh - 215px);
-  min-height: 430px;
+  max-height: 85vh;
+  min-height: 75vh;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: #94a3b8 #f1f5f9;
 }
 
 .table-wrap.expanded {
-  max-height: calc(100vh - 150px);
+  max-height: 92vh;
 }
 
 /* ================= ABSTRACT TABLE (2ND PIC THEME) ================= */
@@ -704,17 +704,17 @@ html, body {
 .print-only { display: none; }
 
 @media print {
-  @page { size: A3 landscape; margin: 8mm; }
+  @page { size: A3 landscape; margin: 5mm; }
   .no-print { display: none !important; }
-  .print-only { display: block !important; text-align: center; margin-bottom: 6px; }
-  .print-header h2 { font-size: 13pt; color: #000; }
-  .print-header p { font-size: 9.5pt; color: #000; margin-top: 2px; font-weight: 600; }
-  .print-unit { text-align: right; font-size: 10pt; font-weight: 700; color: #000; margin-top: 4px; }
+  .print-only { display: block !important; text-align: center; margin-bottom: 5px; }
+  .print-header h2 { font-size: 12pt; color: #000; }
+  .print-header p { font-size: 9pt; color: #000; margin-top: 2px; font-weight: 600; }
+  .print-unit { text-align: right; font-size: 9pt; font-weight: 700; color: #000; margin-top: 2px; }
 
-  body { background: #fff; font-size: 8.5pt; }
-  .container { padding: 0; }
-  .table-card { border: none; box-shadow: none; }
-  .table-wrap { max-height: none; overflow: visible; }
+  html, body { background: #fff; height: auto !important; overflow: visible !important; }
+  .container { padding: 0; gap: 0; }
+  .table-card { border: none; box-shadow: none; overflow: visible !important; }
+  .table-wrap { max-height: none !important; min-height: 0 !important; overflow: visible !important; }
 
   .sticky-col,
   #abstractTable thead th,
@@ -723,34 +723,59 @@ html, body {
     box-shadow: none !important;
   }
 
-  #abstractTable { font-size: 7.8pt; }
+  #abstractTable {
+    width: 100% !important;
+    table-layout: auto !important;
+    font-size: 6.8pt !important;
+    border-collapse: collapse !important;
+  }
+
+  #abstractTable thead { display: table-header-group; }
+  #abstractTable tfoot { display: table-row-group; }
+  #abstractTable tr { page-break-inside: avoid; break-inside: avoid; }
+
   #abstractTable thead tr:first-child th {
-    padding: 5px 4px;
+    min-width: 0 !important;
+    width: auto !important;
+    padding: 4px 2px !important;
+    white-space: normal !important;
+    word-break: break-word;
+    font-size: 6.8pt !important;
     background: #d6e6f5 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
   #abstractTable thead tr.num-row th {
+    padding: 2px 2px !important;
+    font-size: 6.5pt !important;
     background: #f3d0db !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  #abstractTable th, #abstractTable td {
-    padding: 4px 4px;
+
+  #abstractTable th,
+  #abstractTable td {
+    min-width: 0 !important;
+    padding: 3px 2px !important;
     border: 1px solid #334155 !important;
     text-align: center !important;
     font-weight: 700 !important;
+    white-space: normal !important;
   }
+
   #abstractTable tbody tr.subtotal-row td {
     background: #fde6d8 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
   #abstractTable tbody tr.zone-subtotal td {
     background: #fad8c3 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
   #abstractTable tfoot tr.grand-row td {
     background: #16325c !important;
     color: #fff !important;
