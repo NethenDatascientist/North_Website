@@ -852,32 +852,108 @@ el("modalClose")?.addEventListener("click", () => el("workModal")?.classList.add
 el("workModal")?.addEventListener("click", e => {
   if (e.target === el("workModal")) el("workModal").classList.add("hidden");
 });
-
-// ================= EXCEL & PDF DOWNLOAD (VISIBLE COLUMNS + ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ) =================
+// ================= EXCEL & PDF DOWNLOAD (COLOURED + VISIBLE COLUMNS + ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ) =================
 el("btnExcel")?.addEventListener("click", () => {
   if (!LAST_EXPORT_ROWS.length || !LAST_VISIBLE_COLS.length) return;
 
+  const colCount = LAST_VISIBLE_COLS.length;
   const visibleHeaders = LAST_VISIBLE_COLS.map(c => c.label);
   const colNums = LAST_VISIBLE_COLS.map((_, i) => i + 1);
   const modeLabel = VIEW_MODE === "division" ? "Division_Wise"
     : VIEW_MODE === "mathakshethra" ? "Mathakshethra_Wise"
     : "Taluk_Wise";
 
-  // Put "(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)" in the rightmost visible column of Row 2
-  const metaRow = Array(LAST_VISIBLE_COLS.length).fill("");
+  const titleRow = Array(colCount).fill("");
+  titleRow[0] = "ಸಣ್ಣ ನೀರಾವರಿ ಮತ್ತು ಅಂತರ್ಜಲ ಅಭಿವೃದ್ಧಿ ಇಲಾಖೆ — ಉತ್ತರ ವಲಯ, ವಿಜಯಪುರ (2026-27)";
+
+  const metaRow = Array(colCount).fill("");
   metaRow[0] = "View: " + modeLabel + " | Filter: " + (el("currentlyShowing")?.textContent || "All Works");
-  metaRow[LAST_VISIBLE_COLS.length - 1] = "(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)";
+  metaRow[colCount - 1] = "(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)";
 
-  const sheetData = [
-    ["ಉತ್ತರ ವಲಯ - ಸಣ್ಣ ನೀರಾವರಿ ಕಾಮಗಾರಿಗಳ ಪ್ರಗತಿ ವರದಿ (2026-27) (ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)"],
-    metaRow,
-    visibleHeaders,
-    colNums,
-    ...LAST_EXPORT_ROWS
-  ];
-
+  const sheetData = [titleRow, metaRow, visibleHeaders, colNums, ...LAST_EXPORT_ROWS];
   const ws = XLSX.utils.aoa_to_sheet(sheetData);
+
+  // Merge title row across all visible columns
+  ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }];
   ws["!cols"] = LAST_VISIBLE_COLS.map(c => ({ wch: c.wch || 14 }));
+  ws["!rows"] = [{ hpt: 24 }, { hpt: 18 }, { hpt: 44 }, { hpt: 20 }];
+
+  const thinBorder = {
+    top: { style: "thin", color: { rgb: "64748B" } },
+    bottom: { style: "thin", color: { rgb: "64748B" } },
+    left: { style: "thin", color: { rgb: "64748B" } },
+    right: { style: "thin", color: { rgb: "64748B" } }
+  };
+
+  for (let r = 0; r < sheetData.length; r++) {
+    const rowText = sheetData[r].join(" ");
+    const isZoneSub = rowText.includes("👉 ಉತ್ತರ ವಲಯ ಒಟ್ಟು");
+    const isSub = !isZoneSub && rowText.includes("👉");
+    const isGrand = rowText.includes("GRAND TOTAL");
+
+    for (let c = 0; c < colCount; c++) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      if (!ws[addr]) ws[addr] = { t: "s", v: "" };
+
+      if (r === 0) {
+        ws[addr].s = {
+          font: { bold: true, sz: 13, color: { rgb: "0F2547" } },
+          alignment: { horizontal: "center", vertical: "center" }
+        };
+      } else if (r === 1) {
+        ws[addr].s = {
+          font: { bold: true, sz: 10, color: { rgb: "0F2547" } },
+          alignment: { horizontal: c === colCount - 1 ? "right" : "left", vertical: "center" }
+        };
+      } else if (r === 2) {
+        // Sky-Blue Header Row (matches 2nd pic)
+        ws[addr].s = {
+          fill: { fgColor: { rgb: "D6E6F5" } },
+          font: { bold: true, sz: 10, color: { rgb: "000000" } },
+          alignment: { horizontal: "center", vertical: "center", wrapText: true },
+          border: thinBorder
+        };
+      } else if (r === 3) {
+        // Blush-Pink Column Numbers Row (matches 2nd pic)
+        ws[addr].s = {
+          fill: { fgColor: { rgb: "F3D0DB" } },
+          font: { bold: true, sz: 10, color: { rgb: "000000" } },
+          alignment: { horizontal: "center", vertical: "center" },
+          border: thinBorder
+        };
+      } else if (isGrand) {
+        ws[addr].s = {
+          fill: { fgColor: { rgb: "16325C" } },
+          font: { bold: true, sz: 10, color: { rgb: "FFFFFF" } },
+          alignment: { horizontal: "center", vertical: "center", wrapText: true },
+          border: thinBorder
+        };
+      } else if (isZoneSub || isSub) {
+        // Peach Subtotal Row (matches 2nd pic)
+        ws[addr].s = {
+          fill: { fgColor: { rgb: isZoneSub ? "FAD8C3" : "FDE6D8" } },
+          font: { bold: true, sz: 10, color: { rgb: "000000" } },
+          alignment: { horizontal: "center", vertical: "center", wrapText: true },
+          border: thinBorder
+        };
+      } else {
+        // White Data Row — Centered & Bolded
+        ws[addr].s = {
+          fill: { fgColor: { rgb: "FFFFFF" } },
+          font: { bold: true, sz: 10, color: { rgb: "000000" } },
+          alignment: { horizontal: "center", vertical: "center", wrapText: true },
+          border: thinBorder
+        };
+      }
+
+      // Format 2-decimal currency columns cleanly in Excel
+      const colKey = LAST_VISIBLE_COLS[c]?.key;
+      if (r >= 4 && typeof ws[addr].v === "number" &&
+          ["sEst", "fEst", "totEst", "cont", "rev", "grant", "mar26", "exp2627", "totExp", "pendBill", "bal"].includes(colKey)) {
+        ws[addr].z = "0.00";
+      }
+    }
+  }
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, modeLabel);
