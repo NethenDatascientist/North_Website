@@ -940,7 +940,7 @@ el("btnExcel")?.addEventListener("click", () => {
         // White Data Row — Centered & Bolded
         ws[addr].s = {
           fill: { fgColor: { rgb: "FFFFFF" } },
-          font: { bold: true, sz: 10, color: { rgb: "000000" } },
+          font: { bold: false, sz: 10, color: { rgb: "000000" } },
           alignment: { horizontal: "center", vertical: "center", wrapText: true },
           border: thinBorder
         };
