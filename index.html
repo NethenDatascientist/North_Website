@@ -136,17 +136,13 @@
           <select id="fConst"><option value="ALL">ALL</option></select>
         </div>
 
-        <div class="filter-field">
-          <label for="fEstRange">ಮೂಲ ಅಂದಾಜು ಮೊತ್ತ (Range)</label>
-          <select id="fEstRange">
-            <option value="ALL">ALL</option>
-            <option value="0-10">Up to 10 Lakhs</option>
-            <option value="10-50">10 – 50 Lakhs</option>
-            <option value="50-100">50 – 100 Lakhs</option>
-            <option value="100-500">100 – 500 Lakhs</option>
-            <option value="500-1000">500 – 1000 Lakhs</option>
-            <option value="1000+">Above 1000 Lakhs</option>
-          </select>
+        <div class="filter-field range-filter-field">
+          <label for="fEstMin">ಮೂಲ ಅಂದಾಜು ಮೊತ್ತ (Lakhs):</label>
+          <div class="range-inputs">
+            <input type="text" id="fEstMin" placeholder=">=500" autocomplete="off" />
+            <span class="range-sep">to</span>
+            <input type="text" id="fEstMax" placeholder="<600" autocomplete="off" />
+          </div>
         </div>
 
         <div class="filter-field">
