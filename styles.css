@@ -564,6 +564,13 @@ html, body {
   border-top: 1.5px solid #7c2d12;
   border-bottom: 2.5px solid #7c2d12;
 }
+#abstractTable tbody tr.div-grand-subtotal td {
+  background: #d99694;
+  color: #000000;
+  font-weight: 700;
+  border-top: 1.5px solid #7f1d1d;
+  border-bottom: 2px solid #7f1d1d;
+}
 
 /* Sticky Grand Total Footer */
 #abstractTable tfoot tr.grand-row td {
@@ -772,6 +779,11 @@ html, body {
 
   #abstractTable tbody tr.zone-subtotal td {
     background: #fad8c3 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #abstractTable tbody tr.div-grand-subtotal td {
+    background: #d99694 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
