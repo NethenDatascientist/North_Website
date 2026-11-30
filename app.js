@@ -510,7 +510,7 @@ function bucketToMaps(b, grantHtml, grantExp, extraTextHtml, extraTextExp) {
 // Pick where subtotal label appears so it stays visible even if lekka column is hidden
 function makeSummaryTextMap(visibleCols, divText, summaryLabel) {
   const keys = visibleCols.map(c => c.key);
-  const map = { sl: "", div: divText, const: "", taluk: "", lekka: "" };
+  const map = { sl: "", div: divText, const: "-", taluk: "-", lekka: "" };
 
   if (keys.includes("lekka")) {
     map.lekka = summaryLabel;
@@ -640,7 +640,7 @@ function renderDashboard() {
         ? `${fmt(lekGrantSum)} ${combinedTag}`
         : Number(fmt(lekGrantSum));
 
-      const textMap = { sl: zSl, div: "ಉತ್ತರ ವಲಯ", const: "", taluk: "", lekka: lek };
+      const textMap = { sl: zSl, div: "ಉತ್ತರ ವಲಯ", const: "-", taluk: "-", lekka: lek };
       const rowObj = bucketToMaps(bucket, gHtml, gExp, textMap, textMap);
 
       const tr = document.createElement("tr");
