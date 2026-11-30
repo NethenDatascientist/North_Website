@@ -34,11 +34,12 @@ const filters = {
   dist: el("fDist"),
   taluk: el("fTaluk"),
   consti: el("fConst"),
-  estRange: el("fEstRange"),
   overdueRange: el("fOverdueRange"),
   goRange: el("fGoRange"),
   woYear: el("fWoYear")
 };
+const estMinEl = el("fEstMin");
+const estMaxEl = el("fEstMax");
 
 // ================= UTILITIES =================
 const fmt = n => Number(n || 0).toFixed(2);
@@ -368,7 +369,13 @@ function getFilteredWorks() {
   const fDs = filters.dist?.value || "ALL";
   const fTl = filters.taluk?.value || "ALL";
   const fCn = filters.consti?.value || "ALL";
-  const fEs = filters.estRange?.value || "ALL";
+  const parseBound = (raw, defaultOp) => {
+    const m = String(raw || "").trim().match(/^(>=|<=|>|<)?\s*(\d+(?:\.\d+)?)$/);
+    if (!m) return null;
+    return { op: m[1] || defaultOp, val: parseFloat(m[2]) };
+  };
+  const minBound = parseBound(estMinEl?.value, ">=");
+  const maxBound = parseBound(estMaxEl?.value, "<");
   const fOv = filters.overdueRange?.value || "ALL";
   const fGo = filters.goRange?.value || "ALL";
   const fWo = filters.woYear?.value || "ALL";
@@ -382,14 +389,17 @@ function getFilteredWorks() {
     if (fTl !== "ALL" && w[IX.TALUK] !== fTl) return false;
     if (fCn !== "ALL" && w[IX.CONST] !== fCn) return false;
 
-    if (fEs !== "ALL") {
+    if (minBound || maxBound) {
       const est = Number(w[IX.EST] || 0);
-      if (fEs === "0-10" && !(est <= 10)) return false;
-      if (fEs === "10-50" && !(est > 10 && est <= 50)) return false;
-      if (fEs === "50-100" && !(est > 50 && est <= 100)) return false;
-      if (fEs === "100-500" && !(est > 100 && est <= 500)) return false;
-      if (fEs === "500-1000" && !(est > 500 && est <= 1000)) return false;
-      if (fEs === "1000+" && !(est > 1000)) return false;
+      const checkBound = b => {
+        if (b.op === ">=") return est >= b.val;
+        if (b.op === ">")  return est > b.val;
+        if (b.op === "<=") return est <= b.val;
+        if (b.op === "<")  return est < b.val;
+        return true;
+      };
+      if (minBound && !checkBound(minBound)) return false;
+      if (maxBound && !checkBound(maxBound)) return false;
     }
 
     if (OVERDUE_TOGGLE || fOv !== "ALL") {
@@ -482,6 +492,17 @@ function updateFilterHighlights() {
     sel.classList.toggle("active-filter", isActive);
     if (isActive) activeTags.push(sel.options[sel.selectedIndex].text);
   });
+
+  const minTxt = (estMinEl?.value || "").trim();
+  const maxTxt = (estMaxEl?.value || "").trim();
+  estMinEl?.classList.toggle("active-filter", !!minTxt);
+  estMaxEl?.classList.toggle("active-filter", !!maxTxt);
+  if (minTxt || maxTxt) {
+    const leftLbl = minTxt ? (/^[<>]/.test(minTxt) ? minTxt : `>=${minTxt}`) : "";
+    const rightLbl = maxTxt ? (/^[<>]/.test(maxTxt) ? maxTxt : `<${maxTxt}`) : "";
+    activeTags.push(`ಅಂದಾಜು: ${[leftLbl, rightLbl].filter(Boolean).join(" to ")} L`);
+  }
+
   if (OVERDUE_TOGGLE) activeTags.unshift("Overdue Works");
   const label = activeTags.length ? activeTags.join(" • ") : "All Works";
   if (el("currentlyShowing")) el("currentlyShowing").textContent = label;
@@ -1070,8 +1091,16 @@ filters.div?.addEventListener("change", () => { updateDependentDropdowns(); rend
 filters.dist?.addEventListener("change", () => { updateDependentDropdowns(); renderDashboard(); });
 filters.taluk?.addEventListener("change", () => { updateDependentDropdowns(); renderDashboard(); });
 
-["sf", "status", "lekka", "consti", "estRange", "overdueRange", "goRange", "woYear"].forEach(k => {
+["sf", "status", "lekka", "consti", "overdueRange", "goRange", "woYear"].forEach(k => {
   filters[k]?.addEventListener("change", renderDashboard);
+});
+
+let estDebounceTimer = null;
+[estMinEl, estMaxEl].forEach(inp => {
+  inp?.addEventListener("input", () => {
+    clearTimeout(estDebounceTimer);
+    estDebounceTimer = setTimeout(renderDashboard, 200);
+  });
 });
 
 el("btnOverdue")?.addEventListener("click", () => {
@@ -1082,6 +1111,8 @@ el("btnOverdue")?.addEventListener("click", () => {
 
 el("btnReset")?.addEventListener("click", () => {
   Object.values(filters).forEach(s => { if (s) s.value = "ALL"; });
+  if (estMinEl) estMinEl.value = "";
+  if (estMaxEl) estMaxEl.value = "";
   OVERDUE_TOGGLE = false;
   el("btnOverdue")?.classList.remove("active");
   updateDependentDropdowns();
