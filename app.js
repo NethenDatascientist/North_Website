@@ -257,19 +257,27 @@ function applyLoadedData(data) {
 }
 
 async function loadData(forceSpinner = false) {
-  const cachedRaw = localStorage.getItem(CACHE_KEY);
-  if (cachedRaw && !forceSpinner) {
-    try {
-      applyLoadedData(JSON.parse(cachedRaw));
-      el("loadingOverlay")?.classList.add("hidden");
-    } catch (e) {}
-  } else {
+  if (forceSpinner) {
+    localStorage.removeItem(CACHE_KEY);
+    WORK_NAMES = null;
+    if (el("syncTime")) el("syncTime").textContent = "Refreshing...";
     el("loadingOverlay")?.classList.remove("hidden");
+  } else {
+    const cachedRaw = localStorage.getItem(CACHE_KEY);
+    if (cachedRaw) {
+      try {
+        applyLoadedData(JSON.parse(cachedRaw));
+        el("loadingOverlay")?.classList.add("hidden");
+      } catch (e) {}
+    } else {
+      el("loadingOverlay")?.classList.remove("hidden");
+    }
   }
 
   try {
-    const url = `${FIREBASE_DB_URL.replace(/\/$/, "")}${FIREBASE_PATH}`;
-    const res = await fetch(url);
+    const cacheBuster = `?t=${Date.now()}`;
+    const url = `${FIREBASE_DB_URL.replace(/\/$/, "")}${FIREBASE_PATH}${cacheBuster}`;
+    const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
@@ -281,11 +289,9 @@ async function loadData(forceSpinner = false) {
     applyLoadedData(data);
   } catch (err) {
     console.error(err);
-    if (!ALL_WORKS.length) {
-      if (el("syncTime")) el("syncTime").textContent = "Sync Error";
-      if (el("abstractBody")) {
-        el("abstractBody").innerHTML = `<tr><td colspan="27" style="padding:24px;color:#dc2626;">Error loading data: ${err.message}</td></tr>`;
-      }
+    if (el("syncTime")) el("syncTime").textContent = "Refresh Failed — Retry";
+    if (!ALL_WORKS.length && el("abstractBody")) {
+      el("abstractBody").innerHTML = `<tr><td colspan="27" style="padding:24px;color:#dc2626;">Error loading data: ${err.message}</td></tr>`;
     }
   } finally {
     el("loadingOverlay")?.classList.add("hidden");
