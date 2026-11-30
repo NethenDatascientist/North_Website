@@ -17,7 +17,7 @@ let WORK_NAMES = null;
 let WORK_INDEX_MAP = new WeakMap();
 let GRANTS = {};
 let LAST_VISIBLE_COLS = [];
-let LAST_EXPORT_ROWS = [];
+let LAST_EXPORT_ROW_TYPES = [];
 let OVERDUE_TOGGLE = false;
 let VIEW_MODE = "division"; // 'division' | 'mathakshethra' | 'taluk'
 let MODAL_WORKS = [];
@@ -584,6 +584,7 @@ function renderDashboard() {
   tbody.innerHTML = "";
   tfoot.innerHTML = "";
   LAST_EXPORT_ROWS = [];
+  LAST_EXPORT_ROW_TYPES = [];
 
   if (!filtered.length) {
     tbody.innerHTML = `<tr><td colspan="${visibleCols.length}" style="padding:28px;color:#64748b;">ಆಯ್ಕೆ ಮಾಡಿದ ಫಿಲ್ಟರ್‌ಗಳಿಗೆ ಯಾವುದೇ ಕಾಮಗಾರಿಗಳು ಕಂಡುಬಂದಿಲ್ಲ.</td></tr>`;
@@ -593,206 +594,235 @@ function renderDashboard() {
 
   let totalDataRows = 0;
   const grand = emptyBucket();
-  const divRollupMap = new Map();
 
-  // 1. TOP ZONE SUMMARY BLOCK ("ಉತ್ತರ ವಲಯ") in Division Wise mode
-  if (VIEW_MODE === "division") {
-    const activeDivs = [...new Set(filtered.map(w => w[IX.DIV]))];
-    if (activeDivs.length > 1) {
-      const zoneMap = new Map();
-      filtered.forEach(w => {
-        const l = w[IX.LEKKA];
-        if (!zoneMap.has(l)) zoneMap.set(l, { bucket: emptyBucket(), works: [] });
-        addWorkToBucket(zoneMap.get(l).bucket, w);
-        zoneMap.get(l).works.push(w);
-      });
+  // 1. TOP ZONE SUMMARY BLOCK ("ಉತ್ತರ ವಲಯ") — shown in ALL 3 modes when >1 division
+  const activeDivs = [...new Set(filtered.map(w => w[IX.DIV]))];
+  if (activeDivs.length > 1) {
+    const zoneMap = new Map();
+    filtered.forEach(w => {
+      const l = w[IX.LEKKA];
+      if (!zoneMap.has(l)) zoneMap.set(l, { bucket: emptyBucket(), works: [] });
+      addWorkToBucket(zoneMap.get(l).bucket, w);
+      zoneMap.get(l).works.push(w);
+    });
 
-      const zoneTotal = emptyBucket();
-      const countedZoneGrants = new Set();
-      let zSl = 1;
+    const zoneTotal = emptyBucket();
+    const countedZoneGrants = new Set();
+    let zSl = 1;
 
-      [...zoneMap.keys()].sort().forEach(lek => {
-        const { bucket, works } = zoneMap.get(lek);
-        finalizeBucket(bucket);
-
-        let lekGrantSum = 0;
-        let isCombined = false;
-        let combinedTag = "";
-        let gKey = lek;
-        activeDivs.forEach(d => {
-          const gm = getGrantMeta(d, lek);
-          lekGrantSum += gm.value;
-          isCombined = gm.combined;
-          combinedTag = gm.combinedTag;
-          gKey = gm.key;
-        });
-
-        let grantContrib = 0;
-        if (!countedZoneGrants.has(gKey)) {
-          countedZoneGrants.add(gKey);
-          grantContrib = lekGrantSum;
-        }
-        addBucket(zoneTotal, bucket, grantContrib);
-
-        const gHtml = isCombined
-          ? `${fmt(lekGrantSum)}<span class="grant-combined">${combinedTag}</span>`
-          : fmt(lekGrantSum);
-        const gExp = isCombined
-          ? `${fmt(lekGrantSum)} ${combinedTag}`
-          : Number(fmt(lekGrantSum));
-
-        const textMap = { sl: zSl, div: "ಉತ್ತರ ವಲಯ", const: "", taluk: "", lekka: lek };
-        const rowObj = bucketToMaps(bucket, gHtml, gExp, textMap, textMap);
-
-        const tr = document.createElement("tr");
-        tr.className = "data-row";
-        tr.innerHTML = buildRowHtml(visibleCols, rowObj);
-        tr.addEventListener("click", () => openWorkModal(`ಉತ್ತರ ವಲಯ — ${lek} (${works.length} ಕಾಮಗಾರಿಗಳು)`, works));
-        tbody.appendChild(tr);
-
-        LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, rowObj));
-        zSl++;
-      });
-
-      const zSumText = makeSummaryTextMap(visibleCols, "ಉತ್ತರ ವಲಯ", "👉 ಉತ್ತರ ವಲಯ ಒಟ್ಟು");
-      const zSumObj = bucketToMaps(zoneTotal, fmt(zoneTotal.grant), Number(fmt(zoneTotal.grant)), zSumText, zSumText);
-      const zSub = document.createElement("tr");
-      zSub.className = "subtotal-row zone-subtotal";
-      zSub.innerHTML = buildRowHtml(visibleCols, zSumObj);
-      tbody.appendChild(zSub);
-
-      LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, zSumObj));
-    }
-  }
-
-  // 2. MAIN GROUPED BLOCKS (Division / Mathakshethra / Taluk)
-  const groupMap = new Map();
-  filtered.forEach(w => {
-    const div = w[IX.DIV];
-    const con = w[IX.CONST] || "—";
-    const tal = w[IX.TALUK] || "—";
-    const lek = w[IX.LEKKA];
-
-    const gKey = VIEW_MODE === "division" ? div
-      : VIEW_MODE === "mathakshethra" ? `${div}|||${con}`
-      : `${div}|||${tal}`;
-
-    if (!groupMap.has(gKey)) groupMap.set(gKey, { div, con, tal, lekkas: new Map() });
-    const gObj = groupMap.get(gKey);
-    if (!gObj.lekkas.has(lek)) gObj.lekkas.set(lek, { bucket: emptyBucket(), works: [], consts: new Set() });
-    const lObj = gObj.lekkas.get(lek);
-    addWorkToBucket(lObj.bucket, w);
-    lObj.works.push(w);
-    if (con && con !== "—") lObj.consts.add(con);
-  });
-
-  [...groupMap.keys()].sort().forEach(gKey => {
-    const gObj = groupMap.get(gKey);
-    const subTotal = emptyBucket();
-    const countedGrantKeys = new Set();
-    let sl = 1;
-
-    [...gObj.lekkas.keys()].sort().forEach(lek => {
-      const { bucket, works, consts } = gObj.lekkas.get(lek);
+    [...zoneMap.keys()].sort().forEach(lek => {
+      const { bucket, works } = zoneMap.get(lek);
       finalizeBucket(bucket);
 
-      let gHtml = "-", gExp = "-", grantContrib = 0;
-      if (VIEW_MODE === "division") {
-        const gm = getGrantMeta(gObj.div, lek);
-        if (!countedGrantKeys.has(gm.key)) {
-          countedGrantKeys.add(gm.key);
-          grantContrib = gm.value;
-        }
-        gHtml = gm.combined
-          ? `${fmt(gm.value)}<span class="grant-combined">${gm.combinedTag}</span>`
-          : fmt(gm.value);
-        gExp = gm.combined
-          ? `${fmt(gm.value)} ${gm.combinedTag}`
-          : Number(fmt(gm.value));
+      let lekGrantSum = 0;
+      let isCombined = false;
+      let combinedTag = "";
+      let gKey = lek;
+      activeDivs.forEach(d => {
+        const gm = getGrantMeta(d, lek);
+        lekGrantSum += gm.value;
+        isCombined = gm.combined;
+        combinedTag = gm.combinedTag;
+        gKey = gm.key;
+      });
+
+      let grantContrib = 0;
+      if (!countedZoneGrants.has(gKey)) {
+        countedZoneGrants.add(gKey);
+        grantContrib = lekGrantSum;
       }
+      addBucket(zoneTotal, bucket, grantContrib);
 
-      addBucket(subTotal, bucket, grantContrib);
+      const gHtml = isCombined
+        ? `${fmt(lekGrantSum)}<span class="grant-combined">${combinedTag}</span>`
+        : fmt(lekGrantSum);
+      const gExp = isCombined
+        ? `${fmt(lekGrantSum)} ${combinedTag}`
+        : Number(fmt(lekGrantSum));
 
-      const constLabel = VIEW_MODE === "taluk" ? ([...consts].join(", ") || "—") : gObj.con;
-      const textMap = { sl, div: gObj.div, const: constLabel, taluk: gObj.tal, lekka: lek };
+      const textMap = { sl: zSl, div: "ಉತ್ತರ ವಲಯ", const: "", taluk: "", lekka: lek };
       const rowObj = bucketToMaps(bucket, gHtml, gExp, textMap, textMap);
 
       const tr = document.createElement("tr");
       tr.className = "data-row";
       tr.innerHTML = buildRowHtml(visibleCols, rowObj);
-
-      const titleLabel = VIEW_MODE === "division" ? `${gObj.div} — ${lek}`
-        : VIEW_MODE === "mathakshethra" ? `${gObj.div} / ${gObj.con} — ${lek}`
-        : `${gObj.div} / ${gObj.tal} — ${lek}`;
-      tr.addEventListener("click", () => openWorkModal(`${titleLabel} (${works.length} ಕಾಮಗಾರಿಗಳು)`, works));
+      tr.addEventListener("click", () => openWorkModal(`ಉತ್ತರ ವಲಯ — ${lek} (${works.length} ಕಾಮಗಾರಿಗಳು)`, works));
       tbody.appendChild(tr);
 
       LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, rowObj));
-      sl++;
-      totalDataRows++;
+      LAST_EXPORT_ROW_TYPES.push("data");
+      zSl++;
     });
 
-    addBucket(grand, subTotal, subTotal.grant);
-    const subLabel = VIEW_MODE === "division" ? `👉 ${gObj.div} ಒಟ್ಟು`
-      : VIEW_MODE === "mathakshethra" ? `👉 ${gObj.con} ಒಟ್ಟು`
-      : `👉 ${gObj.tal} ಒಟ್ಟು`;
+    const zSumText = makeSummaryTextMap(visibleCols, "ಉತ್ತರ ವಲಯ", "👉 ಉತ್ತರ ವಲಯ ಒಟ್ಟು");
+    const zSumObj = bucketToMaps(zoneTotal, fmt(zoneTotal.grant), Number(fmt(zoneTotal.grant)), zSumText, zSumText);
+    const zSub = document.createElement("tr");
+    zSub.className = "subtotal-row zone-subtotal";
+    zSub.innerHTML = buildRowHtml(visibleCols, zSumObj);
+    tbody.appendChild(zSub);
 
-    const subGrantHtml = VIEW_MODE === "division" ? fmt(subTotal.grant) : "-";
-    const subGrantExp = VIEW_MODE === "division" ? Number(fmt(subTotal.grant)) : "-";
-    const subText = makeSummaryTextMap(visibleCols, gObj.div, subLabel);
-    const subObj = bucketToMaps(subTotal, subGrantHtml, subGrantExp, subText, subText);
+    LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, zSumObj));
+    LAST_EXPORT_ROW_TYPES.push("zoneSub");
+  }
 
-    const subTr = document.createElement("tr");
-    subTr.className = "subtotal-row";
-    subTr.innerHTML = buildRowHtml(visibleCols, subObj);
-    tbody.appendChild(subTr);
-
-    LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, subObj));
+  // 2. GROUP BY DIVISION FIRST (so every Division stays together cleanly)
+  const divMap = new Map();
+  filtered.forEach(w => {
+    const d = w[IX.DIV];
+    if (!divMap.has(d)) divMap.set(d, []);
+    divMap.get(d).push(w);
   });
-  if (VIEW_MODE !== "division") {
-      if (!divRollupMap.has(gObj.div)) {
-        divRollupMap.set(gObj.div, { bucket: emptyBucket(), grantKeys: new Set() });
-      }
-      const dRoll = divRollupMap.get(gObj.div);
-      for (const [lekName, lEntry] of gObj.lekkas.entries()) {
-        const gm = getGrantMeta(gObj.div, lekName);
-        let gAdd = 0;
-        if (!dRoll.grantKeys.has(gm.key)) {
-          dRoll.grantKeys.add(gm.key);
-          gAdd = gm.value;
+
+  [...divMap.keys()].sort().forEach(div => {
+    const divWorks = divMap.get(div);
+
+    if (VIEW_MODE === "division") {
+      // ----- DIVISION WISE MODE -----
+      const lekMap = new Map();
+      divWorks.forEach(w => {
+        const l = w[IX.LEKKA];
+        if (!lekMap.has(l)) lekMap.set(l, { bucket: emptyBucket(), works: [] });
+        addWorkToBucket(lekMap.get(l).bucket, w);
+        lekMap.get(l).works.push(w);
+      });
+
+      const divTotal = emptyBucket();
+      const countedGrantKeys = new Set();
+      let sl = 1;
+
+      [...lekMap.keys()].sort().forEach(lek => {
+        const { bucket, works } = lekMap.get(lek);
+        finalizeBucket(bucket);
+
+        const gm = getGrantMeta(div, lek);
+        let grantContrib = 0;
+        if (!countedGrantKeys.has(gm.key)) {
+          countedGrantKeys.add(gm.key);
+          grantContrib = gm.value;
         }
-        addBucket(dRoll.bucket, lEntry.bucket, gAdd);
-      }
+        addBucket(divTotal, bucket, grantContrib);
 
-      const keysList = [...groupMap.keys()].sort();
-      const currIdx = keysList.indexOf(gKey);
-      const nextDiv = currIdx + 1 < keysList.length ? groupMap.get(keysList[currIdx + 1]).div : null;
+        const gHtml = gm.combined
+          ? `${fmt(gm.value)}<span class="grant-combined">${gm.combinedTag}</span>`
+          : fmt(gm.value);
+        const gExp = gm.combined
+          ? `${fmt(gm.value)} ${gm.combinedTag}`
+          : Number(fmt(gm.value));
 
-      if (nextDiv !== gObj.div) {
-        const dSubLabel = `👉 ${gObj.div} ಒಟ್ಟು`;
-        const dSubText = makeSummaryTextMap(visibleCols, gObj.div, dSubLabel);
-        const dSubObj = bucketToMaps(
-          dRoll.bucket,
-          fmt(dRoll.bucket.grant),
-          Number(fmt(dRoll.bucket.grant)),
-          dSubText,
-          dSubText
-        );
+        const textMap = { sl, div, const: "", taluk: "", lekka: lek };
+        const rowObj = bucketToMaps(bucket, gHtml, gExp, textMap, textMap);
 
-        const dTr = document.createElement("tr");
-        dTr.className = "subtotal-row zone-subtotal";
-        dTr.innerHTML = buildRowHtml(visibleCols, dSubObj);
-        tbody.appendChild(dTr);
+        const tr = document.createElement("tr");
+        tr.className = "data-row";
+        tr.innerHTML = buildRowHtml(visibleCols, rowObj);
+        tr.addEventListener("click", () => openWorkModal(`${div} — ${lek} (${works.length} ಕಾಮಗಾರಿಗಳು)`, works));
+        tbody.appendChild(tr);
 
-        LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, dSubObj));
-      }
+        LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, rowObj));
+        LAST_EXPORT_ROW_TYPES.push("data");
+        sl++;
+        totalDataRows++;
+      });
+
+      addBucket(grand, divTotal, divTotal.grant);
+      const subText = makeSummaryTextMap(visibleCols, div, `👉 ${div} ಒಟ್ಟು`);
+      const subObj = bucketToMaps(divTotal, fmt(divTotal.grant), Number(fmt(divTotal.grant)), subText, subText);
+
+      const subTr = document.createElement("tr");
+      subTr.className = "subtotal-row";
+      subTr.innerHTML = buildRowHtml(visibleCols, subObj);
+      tbody.appendChild(subTr);
+
+      LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, subObj));
+      LAST_EXPORT_ROW_TYPES.push("sub");
+
+    } else {
+      // ----- MATHAKSHETHRA WISE / TALUK WISE MODE -----
+      const subMap = new Map();
+      divWorks.forEach(w => {
+        const subName = VIEW_MODE === "mathakshethra" ? (w[IX.CONST] || "—") : (w[IX.TALUK] || "—");
+        const con = w[IX.CONST] || "—";
+        const lek = w[IX.LEKKA];
+
+        if (!subMap.has(subName)) subMap.set(subName, new Map());
+        const lMap = subMap.get(subName);
+        if (!lMap.has(lek)) lMap.set(lek, { bucket: emptyBucket(), works: [], consts: new Set() });
+        const lObj = lMap.get(lek);
+        addWorkToBucket(lObj.bucket, w);
+        lObj.works.push(w);
+        if (con && con !== "—") lObj.consts.add(con);
+      });
+
+      const divTotal = emptyBucket();
+      const divGrantKeys = new Set();
+
+      [...subMap.keys()].sort().forEach(subName => {
+        const lMap = subMap.get(subName);
+        const subTotal = emptyBucket();
+        let sl = 1;
+
+        [...lMap.keys()].sort().forEach(lek => {
+          const { bucket, works, consts } = lMap.get(lek);
+          finalizeBucket(bucket);
+          addBucket(subTotal, bucket, 0);
+
+          // Add Division-level grant once per head/combined group
+          const gm = getGrantMeta(div, lek);
+          let gAdd = 0;
+          if (!divGrantKeys.has(gm.key)) {
+            divGrantKeys.add(gm.key);
+            gAdd = gm.value;
+          }
+          addBucket(divTotal, bucket, gAdd);
+
+          const constLabel = VIEW_MODE === "taluk" ? ([...consts].join(", ") || "—") : subName;
+          const talLabel = VIEW_MODE === "taluk" ? subName : "";
+          const textMap = { sl, div, const: constLabel, taluk: talLabel, lekka: lek };
+          const rowObj = bucketToMaps(bucket, "-", "-", textMap, textMap);
+
+          const tr = document.createElement("tr");
+          tr.className = "data-row";
+          tr.innerHTML = buildRowHtml(visibleCols, rowObj);
+          tr.addEventListener("click", () => openWorkModal(`${div} / ${subName} — ${lek} (${works.length} ಕಾಮಗಾರಿಗಳು)`, works));
+          tbody.appendChild(tr);
+
+          LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, rowObj));
+          LAST_EXPORT_ROW_TYPES.push("data");
+          sl++;
+          totalDataRows++;
+        });
+
+        // Mathakshethra / Taluk Subtotal Row (Light Peach)
+        const subText = makeSummaryTextMap(visibleCols, div, `👉 ${subName} ಒಟ್ಟು`);
+        const subObj = bucketToMaps(subTotal, "-", "-", subText, subText);
+
+        const subTr = document.createElement("tr");
+        subTr.className = "subtotal-row";
+        subTr.innerHTML = buildRowHtml(visibleCols, subObj);
+        tbody.appendChild(subTr);
+
+        LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, subObj));
+        LAST_EXPORT_ROW_TYPES.push("sub");
+      });
+
+      // Division Grand Total Row at End of Each Division (Rose/Pink Highlight)
+      addBucket(grand, divTotal, divTotal.grant);
+      const divSubText = makeSummaryTextMap(visibleCols, div, `👉 ${div} ಒಟ್ಟು`);
+      const divSubObj = bucketToMaps(divTotal, fmt(divTotal.grant), Number(fmt(divTotal.grant)), divSubText, divSubText);
+
+      const divTr = document.createElement("tr");
+      divTr.className = "subtotal-row div-grand-subtotal";
+      divTr.innerHTML = buildRowHtml(visibleCols, divSubObj);
+      tbody.appendChild(divTr);
+
+      LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, divSubObj));
+      LAST_EXPORT_ROW_TYPES.push("divSub");
     }
+  });
 
-  // 3. GRAND TOTAL ROW
-  const grandGrantHtml = VIEW_MODE === "division" ? fmt(grand.grant) : "-";
-  const grandGrantExp = VIEW_MODE === "division" ? Number(fmt(grand.grant)) : "-";
+  // 3. GRAND TOTAL ROW (Bottom Footer)
   const grandText = makeSummaryTextMap(visibleCols, "ಉತ್ತರ ವಲಯ", "ಒಟ್ಟು (GRAND TOTAL)");
-  const grandObj = bucketToMaps(grand, grandGrantHtml, grandGrantExp, grandText, grandText);
+  const grandObj = bucketToMaps(grand, fmt(grand.grant), Number(fmt(grand.grant)), grandText, grandText);
 
   const gTr = document.createElement("tr");
   gTr.className = "grand-row";
@@ -800,6 +830,7 @@ function renderDashboard() {
   tfoot.appendChild(gTr);
 
   LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, grandObj));
+  LAST_EXPORT_ROW_TYPES.push("grand");
 
   if (el("rowCountMeta")) {
     el("rowCountMeta").textContent = `${totalDataRows} ಸಾಲುಗಳು • ${fmtInt(grand.totCnt)} ಕಾಮಗಾರಿಗಳು`;
@@ -925,10 +956,11 @@ el("btnExcel")?.addEventListener("click", () => {
   };
 
   for (let r = 0; r < sheetData.length; r++) {
-    const rowText = sheetData[r].join(" ");
-    const isZoneSub = rowText.includes("👉 ಉತ್ತರ ವಲಯ ಒಟ್ಟು");
-    const isSub = !isZoneSub && rowText.includes("👉");
-    const isGrand = rowText.includes("GRAND TOTAL");
+    const rowType = r >= 4 ? (LAST_EXPORT_ROW_TYPES[r - 4] || "data") : "";
+    const isZoneSub = rowType === "zoneSub";
+    const isDivSub = rowType === "divSub";
+    const isSub = rowType === "sub";
+    const isGrand = rowType === "grand";
 
     for (let c = 0; c < colCount; c++) {
       const addr = XLSX.utils.encode_cell({ r, c });
@@ -967,8 +999,16 @@ el("btnExcel")?.addEventListener("click", () => {
           alignment: { horizontal: "center", vertical: "center", wrapText: true },
           border: thinBorder
         };
+      } else if (isDivSub) {
+        // Division Grand Total Row in Mathakshethra / Taluk mode (Rose/Pink)
+        ws[addr].s = {
+          fill: { fgColor: { rgb: "D99694" } },
+          font: { bold: true, sz: 10, color: { rgb: "000000" } },
+          alignment: { horizontal: "center", vertical: "center", wrapText: true },
+          border: thinBorder
+        };
       } else if (isZoneSub || isSub) {
-        // Peach Subtotal Row (matches 2nd pic)
+        // Peach Subtotal Row
         ws[addr].s = {
           fill: { fgColor: { rgb: isZoneSub ? "FAD8C3" : "FDE6D8" } },
           font: { bold: true, sz: 10, color: { rgb: "000000" } },
