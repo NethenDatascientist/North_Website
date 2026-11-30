@@ -1,5 +1,6 @@
 // ================= CONFIGURATION =================
 const FIREBASE_DB_URL = "https://mi-north-zone-abstract-default-rtdb.asia-southeast1.firebasedatabase.app";
+const APPS_SCRIPT_SYNC_URL = "https://script.google.com/macros/s/AKfycbxXFNVK7F_m429Qamo9d2LK_7fQtok44pP6mrphWPwIfOR0UGgx30I-0XFOnk0wVYBV/exec";
 const FIREBASE_PATH   = "/north_zone.json";
 const NAMES_PATH      = "/north_zone_names.json";
 const CACHE_KEY       = "mi_north_zone_cache_v3";
@@ -1106,3 +1107,38 @@ window.addEventListener("resize", syncStickyLeftOffsets);
 
 // Start
 loadData(false);
+el("btnSyncSheet")?.addEventListener("click", async () => {
+  const btn = el("btnSyncSheet");
+  const overlay = el("loadingOverlay");
+  const loadingMsg = document.querySelector("#loadingOverlay p");
+  const defaultMsg = "ಉತ್ತರ ವಲಯದ ದತ್ತಾಂಶವನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...";
+
+  if (!APPS_SCRIPT_SYNC_URL || APPS_SCRIPT_SYNC_URL.includes("PASTE_YOUR")) {
+    alert("Please paste your Apps Script Web App URL in app.js first.");
+    return;
+  }
+
+  btn.disabled = true;
+  btn.style.opacity = "0.65";
+  btn.style.cursor = "wait";
+  if (loadingMsg) loadingMsg.textContent = "Google Sheet ನಿಂದ ಹೊಸ ದತ್ತಾಂಶವನ್ನು ಸಿಂಕ್ ಮಾಡಲಾಗುತ್ತಿದೆ... (10–15 ಸೆಕೆಂಡ್)";
+  overlay?.classList.remove("hidden");
+
+  try {
+    const res = await fetch(`${APPS_SCRIPT_SYNC_URL}?t=${Date.now()}`);
+    const result = await res.json();
+    if (!result.ok) throw new Error(result.message || "Sheet sync failed");
+
+    if (loadingMsg) loadingMsg.textContent = "ಹೊಸ ದತ್ತಾಂಶವನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...";
+    await loadData(true);
+  } catch (err) {
+    console.error(err);
+    alert("Sheet sync error: " + err.message);
+  } finally {
+    if (loadingMsg) loadingMsg.textContent = defaultMsg;
+    overlay?.classList.add("hidden");
+    btn.disabled = false;
+    btn.style.opacity = "";
+    btn.style.cursor = "";
+  }
+});
