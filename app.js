@@ -94,11 +94,11 @@ function getGrantMeta(div, lekka) {
 // ================= COLUMN DEFINITIONS (FOR HIDE / UNHIDE & EXPORT) =================
 function getAllColumnsForMode() {
   const midCols = VIEW_MODE === "mathakshethra"
-    ? [{ key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-lekka", isText: true, wch: 18 }]
+    ? [{ key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", isText: true, wch: 22 }]
     : VIEW_MODE === "taluk"
       ? [
-          { key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-lekka", isText: true, wch: 18 },
-          { key: "taluk", label: "ತಾಲ್ಲೂಕು", cls: "col-lekka", isText: true, wch: 16 }
+          { key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", isText: true, wch: 22 },
+          { key: "taluk", label: "ತಾಲ್ಲೂಕು", cls: "col-wrap", isText: true, wch: 22 }
         ]
       : [];
 
@@ -106,7 +106,7 @@ function getAllColumnsForMode() {
     { key: "sl",       label: "ಕ್ರ.ಸಂ", cls: "col-sl", isText: true, wch: 7 },
     { key: "div",      label: "ವಲಯ / ವಿಭಾಗ", cls: "col-div", isText: true, wch: 16 },
     ...midCols,
-    { key: "lekka",    label: "ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ", cls: "col-lekka", isText: true, wch: 22 },
+    { key: "lekka",    label: "ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ", cls: "col-wrap", isText: true, wch: 22 },
     { key: "sCnt",     label: "ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ", cls: "", wch: 13 },
     { key: "sEst",     label: "ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಅಂದಾಜು ಮೊತ್ತ", cls: "", wch: 15 },
     { key: "fCnt",     label: "ಹೊಸ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ", cls: "", wch: 11 },
@@ -166,13 +166,19 @@ function renderHiddenColsBar() {
   });
 }
 
-// Recompute exact sticky left offsets for the first 3 visible columns (works even if Col 1/2/3 is hidden)
 function syncStickyLeftOffsets() {
   const table = el("abstractTable");
   if (!table) return;
+
+  // Clear any previous sticky classes/offsets first
+  table.querySelectorAll(".sticky-col").forEach(cell => {
+    cell.classList.remove("sticky-col", "sticky-col-edge");
+    cell.style.left = "";
+  });
+
   const stickyKeys = new Set(["sl", "div", "const", "taluk", "lekka"]);
   const visible = LAST_VISIBLE_COLS;
-  let stickyIndices = [];
+  const stickyIndices = [];
   for (let i = 0; i < visible.length && stickyIndices.length < 3; i++) {
     if (stickyKeys.has(visible[i].key)) stickyIndices.push(i);
     else break;
@@ -182,10 +188,10 @@ function syncStickyLeftOffsets() {
   const headCells = table.querySelectorAll("thead tr:first-child th");
   let offset = 0;
   const offsets = {};
-  stickyIndices.forEach((colIdx, pos) => {
+  stickyIndices.forEach(colIdx => {
     offsets[colIdx] = offset;
     if (headCells[colIdx]) {
-      offset += Math.round(headCells[colIdx].getBoundingClientRect().width);
+      offset += headCells[colIdx].offsetWidth;
     }
   });
 
@@ -479,7 +485,7 @@ function updateFilterHighlights() {
 
 // ================= DYNAMIC ROW BUILDER (RESPECTS HIDDEN COLUMNS) =================
 function buildRowHtml(visibleCols, rowObj) {
-  return visibleCols.map(col => `<td>${rowObj.html[col.key] ?? ""}</td>`).join("");
+  return visibleCols.map(col => `<td class="${col.cls || ""}">${rowObj.html[col.key] ?? ""}</td>`).join("");
 }
 
 function buildRowExport(visibleCols, rowObj) {
@@ -775,10 +781,20 @@ function renderDashboard() {
           }
           addBucket(divTotal, bucket, gAdd);
 
+          const divGrantTag = gm.combined
+            ? `${gm.combinedTag} • ${div}`
+            : `(${div} ವಿಭಾಗ)`;
+          const gHtml = gm.value > 0
+            ? `${fmt(gm.value)}<span class="grant-combined">${divGrantTag}</span>`
+            : "0.00";
+          const gExp = gm.value > 0
+            ? `${fmt(gm.value)} ${divGrantTag}`
+            : 0;
+
           const constLabel = VIEW_MODE === "taluk" ? ([...consts].join(", ") || "—") : subName;
           const talLabel = VIEW_MODE === "taluk" ? subName : "";
           const textMap = { sl, div, const: constLabel, taluk: talLabel, lekka: lek };
-          const rowObj = bucketToMaps(bucket, "-", "-", textMap, textMap);
+          const rowObj = bucketToMaps(bucket, gHtml, gExp, textMap, textMap);
 
           const tr = document.createElement("tr");
           tr.className = "data-row";
