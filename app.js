@@ -28,9 +28,6 @@ const HIDDEN_COLS = new Set(); // Stores column keys hidden via header × button
 const el = id => document.getElementById(id);
 const filters = {
   sf: el("fSF"),
-  status: el("fStatus"),
-  lekka: el("fLekka"),
-  div: el("fDiv"),
   dist: el("fDist"),
   taluk: el("fTaluk"),
   consti: el("fConst"),
@@ -38,6 +35,20 @@ const filters = {
   goRange: el("fGoRange"),
   woYear: el("fWoYear")
 };
+
+const MULTI_SELECTED = {
+  status: new Set(),
+  lekka: new Set(),
+  div: new Set()
+};
+
+const MULTI_WRAPPER_IDS = {
+  status: "msStatus",
+  lekka: "msLekka",
+  div: "msDiv"
+};
+
+const STATUS_OPTIONS = ["CP", "CF", "P", "TBS", "TP", "ETS", "OTH", "CBW"];
 const estMinEl = el("fEstMin");
 const estMaxEl = el("fEstMax");
 
@@ -314,11 +325,87 @@ function fillSelect(selectEl, values, keepValue = true) {
   selectEl.value = values.includes(prev) ? prev : "ALL";
 }
 
+function syncMultiSelectUI(key) {
+  const wrap = el(MULTI_WRAPPER_IDS[key]);
+  if (!wrap) return;
+  const trigger = wrap.querySelector(".ms-trigger");
+  const set = MULTI_SELECTED[key];
+  const allCb = wrap.querySelector('input[data-all="true"]');
+  if (allCb) allCb.checked = set.size === 0;
+
+  wrap.querySelectorAll('input[type="checkbox"]:not([data-all="true"])').forEach(cb => {
+    cb.checked = set.has(cb.value);
+  });
+
+  if (trigger) {
+    if (set.size === 0) {
+      trigger.textContent = "ALL";
+      trigger.classList.remove("active-filter");
+    } else {
+      const arr = [...set];
+      trigger.textContent = arr.length <= 2 ? arr.join(", ") : `${arr.slice(0, 2).join(", ")} +${arr.length - 2}`;
+      trigger.classList.add("active-filter");
+    }
+  }
+}
+
+function populateMultiSelect(key, values) {
+  const wrap = el(MULTI_WRAPPER_IDS[key]);
+  if (!wrap) return;
+  const menu = wrap.querySelector(".ms-menu");
+  if (!menu) return;
+
+  const validSet = new Set(values);
+  [...MULTI_SELECTED[key]].forEach(v => {
+    if (!validSet.has(v)) MULTI_SELECTED[key].delete(v);
+  });
+
+  menu.innerHTML = "";
+
+  const allLabel = document.createElement("label");
+  allLabel.className = "ms-option ms-option-all";
+  const allCb = document.createElement("input");
+  allCb.type = "checkbox";
+  allCb.dataset.all = "true";
+  allCb.checked = MULTI_SELECTED[key].size === 0;
+  allCb.addEventListener("change", () => {
+    MULTI_SELECTED[key].clear();
+    syncMultiSelectUI(key);
+    if (key === "div") updateDependentDropdowns();
+    renderDashboard();
+  });
+  allLabel.appendChild(allCb);
+  allLabel.appendChild(document.createTextNode("ALL"));
+  menu.appendChild(allLabel);
+
+  values.forEach(val => {
+    const lbl = document.createElement("label");
+    lbl.className = "ms-option";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = val;
+    cb.checked = MULTI_SELECTED[key].has(val);
+    cb.addEventListener("change", () => {
+      if (cb.checked) MULTI_SELECTED[key].add(val);
+      else MULTI_SELECTED[key].delete(val);
+      syncMultiSelectUI(key);
+      if (key === "div") updateDependentDropdowns();
+      renderDashboard();
+    });
+    lbl.appendChild(cb);
+    lbl.appendChild(document.createTextNode(val));
+    menu.appendChild(lbl);
+  });
+
+  syncMultiSelectUI(key);
+}
+
 function populateBaseDropdowns() {
   const divs = [...new Set(ALL_WORKS.map(w => w[IX.DIV]).filter(Boolean))].sort();
   const lekkas = [...new Set(ALL_WORKS.map(w => w[IX.LEKKA]).filter(Boolean))].sort();
-  fillSelect(filters.div, divs);
-  fillSelect(filters.lekka, lekkas);
+  populateMultiSelect("status", STATUS_OPTIONS);
+  populateMultiSelect("lekka", lekkas);
+  populateMultiSelect("div", divs);
 
   const goFYs = [...new Set(ALL_WORKS.map(w => getFinancialYear(w[IX.GO_DATE])).filter(Boolean))].sort().reverse();
   const woFYs = [...new Set(ALL_WORKS.map(w => getFinancialYear(w[IX.WO_DATE])).filter(Boolean))].sort().reverse();
@@ -343,8 +430,9 @@ function populateBaseDropdowns() {
 }
 
 function updateDependentDropdowns() {
-  const divVal = filters.div?.value || "ALL";
-  const byDiv = divVal === "ALL" ? ALL_WORKS : ALL_WORKS.filter(w => w[IX.DIV] === divVal);
+  const byDiv = MULTI_SELECTED.div.size === 0
+    ? ALL_WORKS
+    : ALL_WORKS.filter(w => MULTI_SELECTED.div.has(w[IX.DIV]));
   const dists = [...new Set(byDiv.map(w => w[IX.DIST]).filter(Boolean))].sort();
   fillSelect(filters.dist, dists);
 
@@ -363,9 +451,6 @@ function updateDependentDropdowns() {
 function getFilteredWorks() {
   const today = new Date();
   const fSF = filters.sf?.value || "ALL";
-  const fSt = filters.status?.value || "ALL";
-  const fLk = filters.lekka?.value || "ALL";
-  const fDv = filters.div?.value || "ALL";
   const fDs = filters.dist?.value || "ALL";
   const fTl = filters.taluk?.value || "ALL";
   const fCn = filters.consti?.value || "ALL";
@@ -382,9 +467,9 @@ function getFilteredWorks() {
 
   return ALL_WORKS.filter(w => {
     if (fSF !== "ALL" && w[IX.SF] !== fSF) return false;
-    if (fSt !== "ALL" && w[IX.STATUS] !== fSt) return false;
-    if (fLk !== "ALL" && w[IX.LEKKA] !== fLk) return false;
-    if (fDv !== "ALL" && w[IX.DIV] !== fDv) return false;
+    if (MULTI_SELECTED.status.size > 0 && !MULTI_SELECTED.status.has(w[IX.STATUS])) return false;
+    if (MULTI_SELECTED.lekka.size > 0 && !MULTI_SELECTED.lekka.has(w[IX.LEKKA])) return false;
+    if (MULTI_SELECTED.div.size > 0 && !MULTI_SELECTED.div.has(w[IX.DIV])) return false;
     if (fDs !== "ALL" && w[IX.DIST] !== fDs) return false;
     if (fTl !== "ALL" && w[IX.TALUK] !== fTl) return false;
     if (fCn !== "ALL" && w[IX.CONST] !== fCn) return false;
@@ -486,11 +571,10 @@ function addBucket(target, src, grantToAdd) {
 
 function updateFilterHighlights() {
   const activeTags = [];
-  Object.values(filters).forEach(sel => {
-    if (!sel) return;
-    const isActive = sel.value !== "ALL";
-    sel.classList.toggle("active-filter", isActive);
-    if (isActive) activeTags.push(sel.options[sel.selectedIndex].text);
+  ["status", "lekka", "div"].forEach(k => {
+    if (MULTI_SELECTED[k].size > 0) {
+      activeTags.push([...MULTI_SELECTED[k]].join(", "));
+    }
   });
 
   const minTxt = (estMinEl?.value || "").trim();
@@ -1087,11 +1171,27 @@ el("btnExcel")?.addEventListener("click", () => {
 el("btnPdf")?.addEventListener("click", () => window.print());
 
 // ================= EVENT WIRING =================
-filters.div?.addEventListener("change", () => { updateDependentDropdowns(); renderDashboard(); });
+Object.values(MULTI_WRAPPER_IDS).forEach(id => {
+  const wrap = el(id);
+  const trigger = wrap?.querySelector(".ms-trigger");
+  const menu = wrap?.querySelector(".ms-menu");
+  trigger?.addEventListener("click", e => {
+    e.stopPropagation();
+    const isOpen = wrap.classList.contains("open");
+    document.querySelectorAll(".multi-select.open").forEach(m => m.classList.remove("open"));
+    if (!isOpen) wrap.classList.add("open");
+  });
+  menu?.addEventListener("click", e => e.stopPropagation());
+});
+
+document.addEventListener("click", () => {
+  document.querySelectorAll(".multi-select.open").forEach(m => m.classList.remove("open"));
+});
+
 filters.dist?.addEventListener("change", () => { updateDependentDropdowns(); renderDashboard(); });
 filters.taluk?.addEventListener("change", () => { updateDependentDropdowns(); renderDashboard(); });
 
-["sf", "status", "lekka", "consti", "overdueRange", "goRange", "woYear"].forEach(k => {
+["sf", "consti", "overdueRange", "goRange", "woYear"].forEach(k => {
   filters[k]?.addEventListener("change", renderDashboard);
 });
 
@@ -1110,7 +1210,10 @@ el("btnOverdue")?.addEventListener("click", () => {
 });
 
 el("btnReset")?.addEventListener("click", () => {
-  Object.values(filters).forEach(s => { if (s) s.value = "ALL"; });
+  ["status", "lekka", "div"].forEach(k => {
+    MULTI_SELECTED[k].clear();
+    syncMultiSelectUI(k);
+  });
   if (estMinEl) estMinEl.value = "";
   if (estMaxEl) estMaxEl.value = "";
   OVERDUE_TOGGLE = false;
