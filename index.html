@@ -65,6 +65,7 @@
             <button type="button" class="view-btn" data-mode="jille">Jille Wise</button>
             <button type="button" class="view-btn" data-mode="mathakshethra">Mathakshethra Wise</button>
             <button type="button" class="view-btn" data-mode="taluk">Taluk Wise</button>
+            <button type="button" class="view-btn" data-mode="complete">Complete Details</button>
           </div>
 
           <div class="showing-pill">
@@ -191,7 +192,22 @@
           <span id="rowCountMeta">0 ಸಾಲುಗಳು</span>
         </div>
       </div>
-
+      <!-- Complete Details Search & Pagination Bar -->
+      <div id="completeBar" class="complete-bar hidden no-print">
+        <input type="text" id="completeSearch" placeholder="ಕಾಮಗಾರಿಯ ಹೆಸರು / ಗುತ್ತಿಗೆದಾರರು / GO ಸಂಖ್ಯೆ / ತಾಲ್ಲೂಕು ಹುಡುಕಿ..." />
+        <div class="complete-pager">
+          <label for="pageSizeSelect">Rows/Page:</label>
+          <select id="pageSizeSelect">
+            <option value="100" selected>100</option>
+            <option value="250">250</option>
+            <option value="500">500</option>
+            <option value="ALL">All</option>
+          </select>
+          <button type="button" id="btnPrevPage" class="btn btn-ghost">◀ Prev</button>
+          <span id="pageInfo">Page 1 / 1</span>
+          <button type="button" id="btnNextPage" class="btn btn-ghost">Next ▶</button>
+        </div>
+      </div>
       <div class="table-wrap" id="tableWrap">
         <table id="abstractTable">
           <thead id="abstractHead"></thead>
