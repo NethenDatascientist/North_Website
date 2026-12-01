@@ -890,6 +890,79 @@ html, body {
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* ================= COMPLETE DETAILS BAR & COLUMNS ================= */
+.complete-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 13px;
+  background: #f1f5f9;
+  border-bottom: 1px solid var(--cell-border);
+}
+
+.complete-bar.hidden { display: none; }
+
+#completeSearch {
+  flex: 1;
+  min-width: 240px;
+  max-width: 460px;
+  padding: 6px 11px;
+  border: 1px solid #94a3b8;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  outline: none;
+}
+
+#completeSearch:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.complete-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.complete-pager select {
+  padding: 5px 8px;
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  font-family: inherit;
+  font-weight: 700;
+  background: #fff;
+}
+
+#abstractTable th.col-workname,
+#abstractTable td.col-workname {
+  white-space: normal !important;
+  min-width: 290px;
+  max-width: 370px;
+  line-height: 1.38;
+}
+
+#abstractTable td.col-workname {
+  text-align: left !important;
+}
+
+#abstractTable th.col-stage,
+#abstractTable td.col-stage {
+  white-space: normal !important;
+  min-width: 180px;
+  max-width: 250px;
+  line-height: 1.35;
+}
+
+#abstractTable td.col-stage {
+  text-align: left !important;
+}
 /* ================= PRINT / PDF ================= */
 .print-only { display: none; }
 
