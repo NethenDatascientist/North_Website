@@ -22,6 +22,9 @@ let LAST_EXPORT_ROW_TYPES = [];
 let OVERDUE_TOGGLE = false;
 let VIEW_MODE = "division"; // 'division' | 'mathakshethra' | 'taluk'
 let MODAL_WORKS = [];
+let COMPLETE_PAGE = 1;
+let COMPLETE_PAGE_SIZE = 100;
+let COMPLETE_SEARCH = "";
 const HIDDEN_COLS = new Set(); // Stores column keys hidden via header × button
 
 // DOM References
@@ -60,6 +63,11 @@ function cleanStr(s) {
   return String(s || "").replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
 }
 
+function fmtDisplayDate(iso) {
+  if (!iso) return "-";
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : String(iso);
+}
 function parseIsoDate(s) {
   if (!s) return null;
   const d = new Date(String(s).slice(0, 10) + "T00:00:00");
@@ -106,6 +114,42 @@ function getGrantMeta(div, lekka) {
 
 // ================= COLUMN DEFINITIONS (FOR HIDE / UNHIDE & EXPORT) =================
 function getAllColumnsForMode() {
+  if (VIEW_MODE === "complete") {
+    return [
+      { key: "sl",         label: "ಕ್ರ.ಸಂ", cls: "col-sl", wch: 7 },
+      { key: "div",        label: "ವಿಭಾಗ", cls: "col-div", wch: 14 },
+      { key: "dist",       label: "ಜಿಲ್ಲೆ", cls: "col-wrap", wch: 15 },
+      { key: "taluk",      label: "ತಾಲ್ಲೂಕು", cls: "col-wrap", wch: 16 },
+      { key: "const",      label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", wch: 16 },
+      { key: "lekka",      label: "ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ", cls: "col-wrap", wch: 15 },
+      { key: "workName",   label: "ಕಾಮಗಾರಿ ಹೆಸರು", cls: "col-workname", wch: 46 },
+      { key: "sf",         label: "S / F", cls: "col-st", wch: 7 },
+      { key: "est",        label: "ಮೂಲ ಅಂದಾಜು ಮೊತ್ತ (ರೂ.ಲಕ್ಷಗಳಲ್ಲಿ)", cls: "", wch: 15 },
+      { key: "ayacut",     label: "ಅಚ್ಚುಕಟ್ಟು (ಸೃಷ್ಟಿಸಿದ/ಸ್ಥಿರೀಕರಿಸಿದ) (ಹೆಕ್ಟೇರ್ ಗಳಲ್ಲಿ)", cls: "", wch: 14 },
+      { key: "goNo",       label: "ಅನುಮೋದಿತ ಸರ್ಕಾರದ ಆದೇಶ ಸಂಖ್ಯೆ", cls: "col-wrap", wch: 22 },
+      { key: "goDate",     label: "ಸರ್ಕಾರದ ಆದೇಶ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "tsNo",       label: "ತಾಂತ್ರಿಕ ಮಂಜೂರಾತಿ ಸಂಖ್ಯೆ", cls: "col-wrap", wch: 20 },
+      { key: "tsDate",     label: "ತಾಂತ್ರಿಕ ಮಂಜೂರಾತಿ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "cont",       label: "ಗುತ್ತಿಗೆ ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)", cls: "", wch: 14 },
+      { key: "contractor", label: "ಗುತ್ತಿಗೆದಾರರ ಹೆಸರು", cls: "col-stage", wch: 24 },
+      { key: "rev",        label: "ಪರಿಷ್ಕೃತ ಅಂದಾಜು ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)", cls: "", wch: 15 },
+      { key: "period",     label: "ಯೋಜನೆಗೆ ನಿಗಧಿಪಡಿಸಿದ ಕಾಲಾವಧಿ (ತಿಂಗಳು)", cls: "", wch: 12 },
+      { key: "woDate",     label: "ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "startDate",  label: "ಕಾಮಗಾರಿ ಪ್ರಾರಂಭಿಸಿದ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "dueDate",    label: "ಕಾಮಗಾರಿ ಮುಕ್ತಾಯಗೊಳಿಸಬೇಕಾದ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "compDate",   label: "ಮುಕ್ತಾಯವಾದ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "mar26",      label: "ಮಾರ್ಚ್ 2026 ವರೆಗಿನ ವೆಚ್ಚ", cls: "", wch: 14 },
+      { key: "exp2627",    label: "2026-27ನೇ ಸಾಲಿನ ವೆಚ್ಚ", cls: "", wch: 14 },
+      { key: "totExp",     label: "ಒಟ್ಟಾರೆ ವೆಚ್ಚ", cls: "", wch: 14 },
+      { key: "pendBill",   label: "ಬಾಕಿ ಬಿಲ್ಲಿನ ಮೊತ್ತ", cls: "", wch: 14 },
+      { key: "bal",        label: "ಕಾಮಗಾರಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಲು ಬೇಕಾಗುವ ಬಾಕಿ ಮೊತ್ತ", cls: "", wch: 16 },
+      { key: "status",     label: "CP/CF/P/TBS/TP/ETS", cls: "col-st", wch: 11 },
+      { key: "stage",      label: "ಕಾಮಗಾರಿ ಪ್ರಸ್ತುತ ಹಂತ", cls: "col-stage", wch: 28 },
+      { key: "cc",         label: "Completion Certificate", cls: "", wch: 12 },
+      { key: "appYear",    label: "ಅನುಮೋದನೆಯಾದ ವರ್ಷ", cls: "", wch: 12 }
+    ];
+  }
+
   const midCols = VIEW_MODE === "jille"
     ? [{ key: "dist", label: "ಜಿಲ್ಲೆ", cls: "col-wrap", isText: true, wch: 22 }]
     : VIEW_MODE === "mathakshethra"
@@ -146,7 +190,6 @@ function getAllColumnsForMode() {
     { key: "CBW",      label: "CBW", cls: "col-st", wch: 7 }
   ];
 }
-
 function getVisibleColumns() {
   return getAllColumnsForMode().filter(c => !HIDDEN_COLS.has(c.key));
 }
@@ -708,11 +751,12 @@ function renderDashboard() {
   LAST_EXPORT_ROWS = [];
   LAST_EXPORT_ROW_TYPES = [];
 
-  if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="${visibleCols.length}" style="padding:28px;color:#64748b;">ಆಯ್ಕೆ ಮಾಡಿದ ಫಿಲ್ಟರ್‌ಗಳಿಗೆ ಯಾವುದೇ ಕಾಮಗಾರಿಗಳು ಕಂಡುಬಂದಿಲ್ಲ.</td></tr>`;
-    if (el("rowCountMeta")) el("rowCountMeta").textContent = "0 ಸಾಲುಗಳು";
+  if (VIEW_MODE === "complete") {
+    el("completeBar")?.classList.remove("hidden");
+    renderCompleteDetails(filtered, visibleCols);
     return;
   }
+  el("completeBar")?.classList.add("hidden");
 
   let totalDataRows = 0;
   const grand = emptyBucket();
@@ -976,6 +1020,155 @@ function renderDashboard() {
   requestAnimationFrame(syncStickyLeftOffsets);
 }
 
+// ================= COMPLETE DETAILS RENDERER (ALL 31 COLUMNS) =================
+function renderCompleteDetails(filtered, visibleCols) {
+  const tbody = el("abstractBody");
+  const tfoot = el("abstractFoot");
+
+  if (!WORK_NAMES) {
+    tbody.innerHTML = `<tr><td colspan="${visibleCols.length}" style="padding:32px;color:#1e3a8a;">ಸಂಪೂರ್ಣ ಕಾಮಗಾರಿಗಳ ವಿವರಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...</td></tr>`;
+    ensureWorkNamesLoaded().then(() => {
+      if (VIEW_MODE === "complete") renderDashboard();
+    });
+    return;
+  }
+
+  // Optional keyword search inside Complete Details
+  const q = COMPLETE_SEARCH.trim().toLowerCase();
+  const list = !q ? filtered : filtered.filter(w => {
+    const d = getWorkDetail(w);
+    const hay = `${w[IX.DIV]} ${w[IX.DIST]} ${w[IX.TALUK]} ${w[IX.CONST]} ${w[IX.LEKKA]} ${w[IX.STATUS]} ${d[0] || ""} ${d[2] || ""} ${d[3] || ""} ${d[5] || ""} ${d[9] || ""}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="${visibleCols.length}" style="padding:28px;color:#64748b;">ಆಯ್ಕೆ ಮಾಡಿದ ಫಿಲ್ಟರ್‌ಗಳಿಗೆ ಯಾವುದೇ ಕಾಮಗಾರಿಗಳು ಕಂಡುಬಂದಿಲ್ಲ.</td></tr>`;
+    if (el("rowCountMeta")) el("rowCountMeta").textContent = "0 ಕಾಮಗಾರಿಗಳು";
+    if (el("pageInfo")) el("pageInfo").textContent = "Page 0 / 0";
+    return;
+  }
+
+  // Pagination calculation
+  const totalCount = list.length;
+  const pageSize = COMPLETE_PAGE_SIZE === "ALL" ? totalCount : Number(COMPLETE_PAGE_SIZE || 100);
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  if (COMPLETE_PAGE > totalPages) COMPLETE_PAGE = totalPages;
+  if (COMPLETE_PAGE < 1) COMPLETE_PAGE = 1;
+
+  const startIdx = (COMPLETE_PAGE - 1) * pageSize;
+  const endIdx = Math.min(startIdx + pageSize, totalCount);
+
+  if (el("pageInfo")) el("pageInfo").textContent = `Page ${COMPLETE_PAGE} / ${totalPages} (${fmtInt(startIdx + 1)}–${fmtInt(endIdx)} of ${fmtInt(totalCount)})`;
+  if (el("btnPrevPage")) el("btnPrevPage").disabled = COMPLETE_PAGE <= 1;
+  if (el("btnNextPage")) el("btnNextPage").disabled = COMPLETE_PAGE >= totalPages;
+
+  // Build totals + full export rows (ALL filtered rows, not just current page)
+  const totals = { est: 0, ayacut: 0, cont: 0, rev: 0, mar26: 0, exp2627: 0, totExp: 0, pendBill: 0, bal: 0 };
+  const pageHtmlParts = [];
+
+  for (let i = 0; i < totalCount; i++) {
+    const w = list[i];
+    const d = getWorkDetail(w);
+    const est = Number(w[IX.EST] || 0);
+    const ayacutNum = parseFloat(String(d[1] || "").replace(/,/g, "")) || 0;
+    const cont = Number(w[IX.CONT] || 0);
+    const rev = Number(w[IX.REV] || 0);
+    const mar26 = Number(w[IX.MAR26] || 0);
+    const exp2627 = Number(w[IX.EXP2627] || 0);
+    const totExp = mar26 + exp2627;
+    const pendBill = Number(w[IX.PEND_BILL] || 0);
+    const bal = rev - totExp;
+
+    totals.est += est;
+    totals.ayacut += ayacutNum;
+    totals.cont += cont;
+    totals.rev += rev;
+    totals.mar26 += mar26;
+    totals.exp2627 += exp2627;
+    totals.totExp += totExp;
+    totals.pendBill += pendBill;
+    totals.bal += bal;
+
+    const rowMap = {
+      sl: i + 1,
+      div: w[IX.DIV] || "-",
+      dist: w[IX.DIST] || "-",
+      taluk: w[IX.TALUK] || "-",
+      const: w[IX.CONST] || "-",
+      lekka: w[IX.LEKKA] || "-",
+      workName: d[0] || "-",
+      sf: w[IX.SF] || "-",
+      est: Number(fmt(est)),
+      ayacut: d[1] || "-",
+      goNo: d[2] || "-",
+      goDate: fmtDisplayDate(w[IX.GO_DATE]),
+      tsNo: d[3] || "-",
+      tsDate: fmtDisplayDate(d[4]),
+      cont: Number(fmt(cont)),
+      contractor: d[5] || "-",
+      rev: Number(fmt(rev)),
+      period: d[6] || "-",
+      woDate: fmtDisplayDate(w[IX.WO_DATE]),
+      startDate: fmtDisplayDate(d[7]),
+      dueDate: fmtDisplayDate(w[IX.DUE_DATE]),
+      compDate: fmtDisplayDate(d[8]),
+      mar26: Number(fmt(mar26)),
+      exp2627: Number(fmt(exp2627)),
+      totExp: Number(fmt(totExp)),
+      pendBill: Number(fmt(pendBill)),
+      bal: Number(fmt(bal)),
+      status: w[IX.STATUS] || "-",
+      stage: d[9] || "-",
+      cc: d[10] || "-",
+      appYear: d[11] || "-"
+    };
+
+    LAST_EXPORT_ROWS.push(visibleCols.map(c => rowMap[c.key] ?? ""));
+    LAST_EXPORT_ROW_TYPES.push("data");
+
+    // Only build DOM HTML for rows on the current page (keeps UI instant!)
+    if (i >= startIdx && i < endIdx) {
+      const cells = visibleCols.map(c => {
+        const val = ["est", "cont", "rev", "mar26", "exp2627", "totExp", "pendBill", "bal"].includes(c.key)
+          ? fmt(rowMap[c.key])
+          : rowMap[c.key];
+        return `<td class="${c.cls || ""}">${val}</td>`;
+      }).join("");
+      pageHtmlParts.push(`<tr class="data-row">${cells}</tr>`);
+    }
+  }
+
+  tbody.innerHTML = pageHtmlParts.join("");
+
+  // Sticky Grand Total Footer across all filtered works
+  const totMap = {
+    sl: "", div: "ಒಟ್ಟು", dist: "-", taluk: "-", const: "-", lekka: `${fmtInt(totalCount)} ಕಾಮಗಾರಿಗಳು`,
+    workName: "ಒಟ್ಟು (GRAND TOTAL)", sf: "",
+    est: Number(fmt(totals.est)), ayacut: Number(fmt(totals.ayacut)),
+    goNo: "", goDate: "", tsNo: "", tsDate: "",
+    cont: Number(fmt(totals.cont)), contractor: "",
+    rev: Number(fmt(totals.rev)), period: "", woDate: "", startDate: "", dueDate: "", compDate: "",
+    mar26: Number(fmt(totals.mar26)), exp2627: Number(fmt(totals.exp2627)),
+    totExp: Number(fmt(totals.totExp)), pendBill: Number(fmt(totals.pendBill)), bal: Number(fmt(totals.bal)),
+    status: "", stage: "", cc: "", appYear: ""
+  };
+
+  const gCells = visibleCols.map(c => {
+    const val = ["est", "ayacut", "cont", "rev", "mar26", "exp2627", "totExp", "pendBill", "bal"].includes(c.key)
+      ? fmt(totMap[c.key])
+      : (totMap[c.key] ?? "");
+    return `<td class="${c.cls || ""}">${val}</td>`;
+  }).join("");
+  tfoot.innerHTML = `<tr class="grand-row">${gCells}</tr>`;
+
+  LAST_EXPORT_ROWS.push(visibleCols.map(c => totMap[c.key] ?? ""));
+  LAST_EXPORT_ROW_TYPES.push("grand");
+
+  if (el("rowCountMeta")) {
+    el("rowCountMeta").textContent = `${fmtInt(totalCount)} ಕಾಮಗಾರಿಗಳು`;
+  }
+  requestAnimationFrame(syncStickyLeftOffsets);
+}
 // ================= WORK DRILL-DOWN MODAL =================
 async function ensureWorkNamesLoaded() {
   if (WORK_NAMES) return;
@@ -992,10 +1185,16 @@ async function ensureWorkNamesLoaded() {
   }
 }
 
-function getWorkName(w) {
-  if (!WORK_NAMES) return "—";
+function getWorkDetail(w) {
+  if (!WORK_NAMES) return [];
   const idx = WORK_INDEX_MAP.get(w);
-  return idx !== undefined ? (WORK_NAMES[idx] || "—") : "—";
+  if (idx === undefined) return [];
+  const entry = WORK_NAMES[idx];
+  return Array.isArray(entry) ? entry : [entry || ""];
+}
+
+function getWorkName(w) {
+  return getWorkDetail(w)[0] || "—";
 }
 
 async function openWorkModal(title, works) {
@@ -1069,6 +1268,7 @@ el("btnExcel")?.addEventListener("click", () => {
   const modeLabel = VIEW_MODE === "division" ? "Division_Wise"
     : VIEW_MODE === "jille" ? "Jille_Wise"
     : VIEW_MODE === "mathakshethra" ? "Mathakshethra_Wise"
+    : VIEW_MODE === "complete" ? "Complete_Details"
     : "Taluk_Wise";
 
   const titleRow = Array(colCount).fill("");
@@ -1165,8 +1365,11 @@ el("btnExcel")?.addEventListener("click", () => {
 
       // Format 2-decimal currency columns cleanly in Excel
       const colKey = LAST_VISIBLE_COLS[c]?.key;
+      if (r >= 4 && !isGrand && (colKey === "workName" || colKey === "stage" || colKey === "contractor")) {
+        ws[addr].s.alignment = { horizontal: "left", vertical: "center", wrapText: true };
+      }
       if (r >= 4 && typeof ws[addr].v === "number" &&
-          ["sEst", "fEst", "totEst", "cont", "rev", "grant", "mar26", "exp2627", "totExp", "pendBill", "bal"].includes(colKey)) {
+          ["est", "sEst", "fEst", "totEst", "cont", "rev", "grant", "mar26", "exp2627", "totExp", "pendBill", "bal"].includes(colKey)) {
         ws[addr].z = "0.00";
       }
     }
@@ -1226,6 +1429,9 @@ el("btnReset")?.addEventListener("click", () => {
   });
   if (estMinEl) estMinEl.value = "";
   if (estMaxEl) estMaxEl.value = "";
+  COMPLETE_SEARCH = "";
+  COMPLETE_PAGE = 1;
+  if (el("completeSearch")) el("completeSearch").value = "";
   OVERDUE_TOGGLE = false;
   el("btnOverdue")?.classList.remove("active");
   updateDependentDropdowns();
@@ -1249,6 +1455,28 @@ document.querySelectorAll(".view-btn").forEach(btn => {
 el("btnRefresh")?.addEventListener("click", () => loadData(true));
 window.addEventListener("resize", syncStickyLeftOffsets);
 
+let completeSearchTimer = null;
+el("completeSearch")?.addEventListener("input", e => {
+  COMPLETE_SEARCH = e.target.value || "";
+  COMPLETE_PAGE = 1;
+  clearTimeout(completeSearchTimer);
+  completeSearchTimer = setTimeout(renderDashboard, 200);
+});
+
+el("pageSizeSelect")?.addEventListener("change", e => {
+  COMPLETE_PAGE_SIZE = e.target.value;
+  COMPLETE_PAGE = 1;
+  renderDashboard();
+});
+
+el("btnPrevPage")?.addEventListener("click", () => {
+  if (COMPLETE_PAGE > 1) { COMPLETE_PAGE--; renderDashboard(); }
+});
+
+el("btnNextPage")?.addEventListener("click", () => {
+  COMPLETE_PAGE++;
+  renderDashboard();
+});
 // Start
 loadData(false);
 el("btnSyncSheet")?.addEventListener("click", async () => {
