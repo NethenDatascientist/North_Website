@@ -118,11 +118,13 @@ html, body {
 
 /* ================= FILTER PANEL ================= */
 .filter-panel {
+  position: relative;
+  z-index: 30;
   background: var(--surface);
   border: 1px solid #dbe2ea;
   border-radius: var(--radius);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .filter-toolbar {
@@ -313,6 +315,97 @@ html, body {
   color: #854d0e;
 }
 
+/* Multi-Select Checkbox Dropdowns */
+.multi-select {
+  position: relative;
+  width: 100%;
+}
+
+.ms-trigger {
+  width: 100%;
+  padding: 7px 26px 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #000;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.ms-trigger.active-filter {
+  background-color: #fefce8;
+  border-color: #eab308;
+  color: #854d0e;
+}
+
+.multi-select.open .ms-trigger {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.ms-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: 260px;
+  max-height: 250px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2);
+  padding: 5px;
+  z-index: 50;
+}
+
+.multi-select.open .ms-menu {
+  display: block;
+}
+
+.ms-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f172a;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ms-option:hover {
+  background: #eff6ff;
+}
+
+.ms-option-all {
+  border-bottom: 1px solid #e2e8f0;
+  margin-bottom: 4px;
+  padding-bottom: 7px;
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+.ms-option input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--brand);
+  cursor: pointer;
+  flex-shrink: 0;
+}
 /* ================= HIDDEN COLUMNS RESTORE BAR ================= */
 /* Custom Cost Range Input Box */
 .range-filter-field {
