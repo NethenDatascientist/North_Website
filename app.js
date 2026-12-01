@@ -106,14 +106,16 @@ function getGrantMeta(div, lekka) {
 
 // ================= COLUMN DEFINITIONS (FOR HIDE / UNHIDE & EXPORT) =================
 function getAllColumnsForMode() {
-  const midCols = VIEW_MODE === "mathakshethra"
-    ? [{ key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", isText: true, wch: 22 }]
-    : VIEW_MODE === "taluk"
-      ? [
-          { key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", isText: true, wch: 22 },
-          { key: "taluk", label: "ತಾಲ್ಲೂಕು", cls: "col-wrap", isText: true, wch: 22 }
-        ]
-      : [];
+  const midCols = VIEW_MODE === "jille"
+    ? [{ key: "dist", label: "ಜಿಲ್ಲೆ", cls: "col-wrap", isText: true, wch: 22 }]
+    : VIEW_MODE === "mathakshethra"
+      ? [{ key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", isText: true, wch: 22 }]
+      : VIEW_MODE === "taluk"
+        ? [
+            { key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", isText: true, wch: 22 },
+            { key: "taluk", label: "ತಾಲ್ಲೂಕು", cls: "col-wrap", isText: true, wch: 22 }
+          ]
+        : [];
 
   return [
     { key: "sl",       label: "ಕ್ರ.ಸಂ", cls: "col-sl", isText: true, wch: 7 },
@@ -189,7 +191,7 @@ function syncStickyLeftOffsets() {
     cell.style.left = "";
   });
 
-  const stickyKeys = new Set(["sl", "div", "const", "taluk", "lekka"]);
+  const stickyKeys = new Set(["sl", "div", "dist", "const", "taluk", "lekka"]);
   const visible = LAST_VISIBLE_COLS;
   const stickyIndices = [];
   for (let i = 0; i < visible.length && stickyIndices.length < 3; i++) {
@@ -628,7 +630,7 @@ function bucketToMaps(b, grantHtml, grantExp, extraTextHtml, extraTextExp) {
 // Pick where subtotal label appears so it stays visible even if lekka column is hidden
 function makeSummaryTextMap(visibleCols, divText, summaryLabel) {
   const keys = visibleCols.map(c => c.key);
-  const map = { sl: "", div: divText, const: "-", taluk: "-", lekka: "" };
+  const map = { sl: "", div: divText, dist: "-", const: "-", taluk: "-", lekka: "" };
 
   if (keys.includes("lekka")) {
     map.lekka = summaryLabel;
@@ -636,6 +638,8 @@ function makeSummaryTextMap(visibleCols, divText, summaryLabel) {
     map.taluk = summaryLabel;
   } else if (keys.includes("const")) {
     map.const = summaryLabel;
+  } else if (keys.includes("dist")) {
+    map.dist = summaryLabel;
   } else if (keys.includes("div")) {
     map.div = summaryLabel;
   } else if (keys.includes("sl")) {
@@ -758,7 +762,7 @@ function renderDashboard() {
         ? `${fmt(lekGrantSum)} ${combinedTag}`
         : Number(fmt(lekGrantSum));
 
-      const textMap = { sl: zSl, div: "ಉತ್ತರ ವಲಯ", const: "-", taluk: "-", lekka: lek };
+      const textMap = { sl: zSl, div: "ಉತ್ತರ ವಲಯ", dist: "-", const: "-", taluk: "-", lekka: lek };
       const rowObj = bucketToMaps(bucket, gHtml, gExp, textMap, textMap);
 
       const tr = document.createElement("tr");
@@ -858,7 +862,11 @@ function renderDashboard() {
       // ----- MATHAKSHETHRA WISE / TALUK WISE MODE -----
       const subMap = new Map();
       divWorks.forEach(w => {
-        const subName = VIEW_MODE === "mathakshethra" ? (w[IX.CONST] || "—") : (w[IX.TALUK] || "—");
+        const subName = VIEW_MODE === "jille"
+          ? (w[IX.DIST] || "—")
+          : VIEW_MODE === "mathakshethra"
+            ? (w[IX.CONST] || "—")
+            : (w[IX.TALUK] || "—");
         const con = w[IX.CONST] || "—";
         const lek = w[IX.LEKKA];
 
@@ -903,9 +911,10 @@ function renderDashboard() {
             ? `${fmt(gm.value)} ${divGrantTag}`
             : 0;
 
-          const constLabel = VIEW_MODE === "taluk" ? ([...consts].join(", ") || "—") : subName;
+          const distLabel = VIEW_MODE === "jille" ? subName : "";
+          const constLabel = VIEW_MODE === "taluk" ? ([...consts].join(", ") || "—") : (VIEW_MODE === "mathakshethra" ? subName : "");
           const talLabel = VIEW_MODE === "taluk" ? subName : "";
-          const textMap = { sl, div, const: constLabel, taluk: talLabel, lekka: lek };
+          const textMap = { sl, div, dist: distLabel, const: constLabel, taluk: talLabel, lekka: lek };
           const rowObj = bucketToMaps(bucket, gHtml, gExp, textMap, textMap);
 
           const tr = document.createElement("tr");
@@ -1058,6 +1067,7 @@ el("btnExcel")?.addEventListener("click", () => {
   const visibleHeaders = LAST_VISIBLE_COLS.map(c => c.label);
   const colNums = LAST_VISIBLE_COLS.map((_, i) => i + 1);
   const modeLabel = VIEW_MODE === "division" ? "Division_Wise"
+    : VIEW_MODE === "jille" ? "Jille_Wise"
     : VIEW_MODE === "mathakshethra" ? "Mathakshethra_Wise"
     : "Taluk_Wise";
 
