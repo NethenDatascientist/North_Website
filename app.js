@@ -1,6 +1,6 @@
 // ================= CONFIGURATION =================
 const FIREBASE_DB_URL      = "https://mi-north-zone-abstract-default-rtdb.asia-southeast1.firebasedatabase.app";
-const APPS_SCRIPT_SYNC_URL = "PASTE_YOUR_WEB_APP_EXEC_URL_HERE"; // <-- Paste your Web App /exec URL here
+const APPS_SCRIPT_SYNC_URL = "https://script.google.com/macros/s/AKfycbxXFNVK7F_m429Qamo9d2LK_7fQtok44pP6mrphWPwIfOR0UGgx30I-0XFOnk0wVYBV/exec"; // <-- Paste your Web App /exec URL here
 const FIREBASE_PATH        = "/north_zone.json";
 const NAMES_PATH           = "/north_zone_names.json";
 const CACHE_KEY            = "mi_north_zone_cache_v3";
