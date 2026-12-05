@@ -1,16 +1,65 @@
 // ================= CONFIGURATION =================
-const FIREBASE_DB_URL = "https://mi-north-zone-abstract-default-rtdb.asia-southeast1.firebasedatabase.app";
-const APPS_SCRIPT_SYNC_URL = "https://script.google.com/macros/s/AKfycbxXFNVK7F_m429Qamo9d2LK_7fQtok44pP6mrphWPwIfOR0UGgx30I-0XFOnk0wVYBV/exec";
-const FIREBASE_PATH   = "/north_zone.json";
-const NAMES_PATH      = "/north_zone_names.json";
-const CACHE_KEY       = "mi_north_zone_cache_v3";
+const FIREBASE_DB_URL      = "https://mi-north-zone-abstract-default-rtdb.asia-southeast1.firebasedatabase.app";
+const APPS_SCRIPT_SYNC_URL = "PASTE_YOUR_WEB_APP_EXEC_URL_HERE"; // <-- Paste your Web App /exec URL here
+const FIREBASE_PATH        = "/north_zone.json";
+const NAMES_PATH           = "/north_zone_names.json";
+const CACHE_KEY            = "mi_north_zone_cache_v3";
 
-// Compact array indices (16-field format from updated Code.gs)
+// Compact array indices (16-field format from Code.gs)
 const IX = {
   DIV: 0, DIST: 1, TALUK: 2, CONST: 3, LEKKA: 4,
   SF: 5, EST: 6, GO_DATE: 7, CONT: 8, REV: 9, WO_DATE: 10,
   DUE_DATE: 11, MAR26: 12, EXP2627: 13, PEND_BILL: 14, STATUS: 15
 };
+
+// Fixed HOA Order (Matches Pic 1 + North Zone aliases)
+const HOA_ORDER_LIST = [
+  ["NT"],
+  ["MOT"],
+  ["APB"],
+  ["LIS"],
+  ["FMP"],
+  ["PV"],
+  ["KHARLAND", "PV KHARLAND"],
+  ["PMKSY-SMI", "PMKSY"],
+  ["KMERC"],
+  ["SCP BOREWELL", "SCP-BOREWELL", "SCPBOREWELL"],
+  ["SCP CHECKDAM", "SCP-CHECKDAM", "SCPCHECKDAM"],
+  ["SCP LIS", "SCP-LIS", "SCPLIS"],
+  ["TSP BOREWELL", "TSP-BOREWELL", "TSPBOREWELL"],
+  ["TSP CHECKDAM", "TSP-CHECKDAM", "TSPCHECKDAM"],
+  ["TSP LIS", "TSP-LIS", "TSPLIS"],
+  ["NMOT", "N MOT"],
+  ["N FMP", "NFMP"],
+  ["N LIS", "NLIS"],
+  ["N APB", "NAPB"]
+];
+
+function normalizeHoaKey(name) {
+  return String(name || "").toUpperCase().replace(/\s+/g, " ").trim();
+}
+
+function getHoaRank(lekka) {
+  const norm = normalizeHoaKey(lekka);
+  const compact = norm.replace(/[\s\-_]/g, "");
+  for (let i = 0; i < HOA_ORDER_LIST.length; i++) {
+    for (const alias of HOA_ORDER_LIST[i]) {
+      if (norm === alias || compact === alias.replace(/[\s\-_]/g, "")) {
+        return i;
+      }
+    }
+  }
+  return 999;
+}
+
+function sortByHoaOrder(list) {
+  return [...list].sort((a, b) => {
+    const ra = getHoaRank(a);
+    const rb = getHoaRank(b);
+    if (ra !== rb) return ra - rb;
+    return String(a).localeCompare(String(b));
+  });
+}
 
 // App State
 let ALL_WORKS = [];
@@ -18,42 +67,62 @@ let WORK_NAMES = null;
 let WORK_INDEX_MAP = new WeakMap();
 let GRANTS = {};
 let LAST_VISIBLE_COLS = [];
+let LAST_EXPORT_ROWS = [];
 let LAST_EXPORT_ROW_TYPES = [];
+let LAST_EXPORT_MERGES = [];
 let OVERDUE_TOGGLE = false;
-let VIEW_MODE = "division"; // 'division' | 'mathakshethra' | 'taluk'
+let VIEW_MODE = "division"; // 'division' | 'jille' | 'mathakshethra' | 'taluk' | 'scptsp' | 'complete'
 let MODAL_WORKS = [];
 let COMPLETE_PAGE = 1;
 let COMPLETE_PAGE_SIZE = 100;
 let COMPLETE_SEARCH = "";
-const HIDDEN_COLS = new Set(); // Stores column keys hidden via header × button
+const HIDDEN_COLS = new Set();
 
 // DOM References
 const el = id => document.getElementById(id);
-const filters = {
-  sf: el("fSF"),
-  dist: el("fDist"),
-  taluk: el("fTaluk"),
-  consti: el("fConst"),
-  overdueRange: el("fOverdueRange"),
-  goRange: el("fGoRange"),
-  woYear: el("fWoYear")
-};
+const fSFEl = el("fSF");
+const estMinEl = el("fEstMin");
+const estMaxEl = el("fEstMax");
+
+// All 9 Multi-Select Filters
+const MULTI_KEYS = ["status", "lekka", "div", "dist", "taluk", "consti", "overdueRange", "goRange", "woYear"];
 
 const MULTI_SELECTED = {
   status: new Set(),
   lekka: new Set(),
-  div: new Set()
+  div: new Set(),
+  dist: new Set(),
+  taluk: new Set(),
+  consti: new Set(),
+  overdueRange: new Set(),
+  goRange: new Set(),
+  woYear: new Set()
 };
 
 const MULTI_WRAPPER_IDS = {
   status: "msStatus",
   lekka: "msLekka",
-  div: "msDiv"
+  div: "msDiv",
+  dist: "msDist",
+  taluk: "msTaluk",
+  consti: "msConst",
+  overdueRange: "msOverdue",
+  goRange: "msGoFY",
+  woYear: "msWoFY"
 };
 
 const STATUS_OPTIONS = ["CP", "CF", "P", "TBS", "TP", "ETS", "OTH", "CBW"];
-const estMinEl = el("fEstMin");
-const estMaxEl = el("fEstMax");
+
+const OVERDUE_OPTIONS = [
+  { value: "OVERDUE_ANY", label: "All Overdue Works" },
+  { value: "0-1", label: "< 1 Year Overdue" },
+  { value: "1-2", label: "1 – 2 Years Overdue" },
+  { value: "2-3", label: "2 – 3 Years Overdue" },
+  { value: "3-5", label: "3 – 5 Years Overdue" },
+  { value: "5+",  label: "> 5 Years Overdue" }
+];
+
+const OVERDUE_LABEL_MAP = Object.fromEntries(OVERDUE_OPTIONS.map(o => [o.value, o.label]));
 
 // ================= UTILITIES =================
 const fmt = n => Number(n || 0).toFixed(2);
@@ -68,6 +137,7 @@ function fmtDisplayDate(iso) {
   const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? `${m[3]}-${m[2]}-${m[1]}` : String(iso);
 }
+
 function parseIsoDate(s) {
   if (!s) return null;
   const d = new Date(String(s).slice(0, 10) + "T00:00:00");
@@ -112,6 +182,20 @@ function getGrantMeta(div, lekka) {
   return { key: u, combined: false, combinedTag: "", value: Number(divGrants[u] || 0) };
 }
 
+function classifyScpTsp(lekka) {
+  const u = normalizeHoaKey(lekka);
+  let scheme = null;
+  if (u.startsWith("SCP")) scheme = "SCP";
+  else if (u.startsWith("TSP")) scheme = "TSP";
+  if (!scheme) return null;
+
+  let type = null;
+  if (u.includes("BORE")) type = "BOREWELL";
+  else if (u.includes("CHECK")) type = "CHECKDAM";
+  else if (u.includes("LIS")) type = "LIS";
+  return type ? { scheme, type } : null;
+}
+
 // ================= COLUMN DEFINITIONS (FOR HIDE / UNHIDE & EXPORT) =================
 function getAllColumnsForMode() {
   if (VIEW_MODE === "complete") {
@@ -150,22 +234,7 @@ function getAllColumnsForMode() {
     ];
   }
 
-  const midCols = VIEW_MODE === "jille"
-    ? [{ key: "dist", label: "ಜಿಲ್ಲೆ", cls: "col-wrap", isText: true, wch: 22 }]
-    : VIEW_MODE === "mathakshethra"
-      ? [{ key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", isText: true, wch: 22 }]
-      : VIEW_MODE === "taluk"
-        ? [
-            { key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", isText: true, wch: 22 },
-            { key: "taluk", label: "ತಾಲ್ಲೂಕು", cls: "col-wrap", isText: true, wch: 22 }
-          ]
-        : [];
-
-  return [
-    { key: "sl",       label: "ಕ್ರ.ಸಂ", cls: "col-sl", isText: true, wch: 7 },
-    { key: "div",      label: "ವಲಯ / ವಿಭಾಗ", cls: "col-div", isText: true, wch: 16 },
-    ...midCols,
-    { key: "lekka",    label: "ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ", cls: "col-wrap", isText: true, wch: 22 },
+  const metricCols = [
     { key: "sCnt",     label: "ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ", cls: "", wch: 13 },
     { key: "sEst",     label: "ಮುಂದುವರೆದ ಕಾಮಗಾರಿಗಳ ಅಂದಾಜು ಮೊತ್ತ", cls: "", wch: 15 },
     { key: "fCnt",     label: "ಹೊಸ ಕಾಮಗಾರಿಗಳ ಸಂಖ್ಯೆ", cls: "", wch: 11 },
@@ -174,7 +243,7 @@ function getAllColumnsForMode() {
     { key: "totEst",   label: "ಒಟ್ಟು ಅಂದಾಜು ಮೊತ್ತ", cls: "", wch: 15 },
     { key: "cont",     label: "ಗುತ್ತಿಗೆ ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)", cls: "", wch: 15 },
     { key: "rev",      label: "ಪರಿಷ್ಕೃತ ಅಂದಾಜು ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)", cls: "", wch: 16 },
-    { key: "grant",    label: "2026-27ನೇ ಸಾಲಿಗೆ ಹಂಚಿಕೆಯಾದ ಅನುದಾನ", cls: "col-grant", wch: 20 },
+    { key: "grant",    label: "2026-27ನೇ ಸಾಲಿಗೆ ಹಂಚಿಕೆಯಾದ ಅನುದಾನ", cls: "col-grant", wch: 22 },
     { key: "mar26",    label: "ಮಾರ್ಚ್ 2026 ವರೆಗಿನ ವೆಚ್ಚ", cls: "", wch: 14 },
     { key: "exp2627",  label: "2026-27ನೇ ಸಾಲಿನ ವೆಚ್ಚ", cls: "", wch: 14 },
     { key: "totExp",   label: "ಒಟ್ಟಾರೆ ವೆಚ್ಚ", cls: "", wch: 14 },
@@ -189,7 +258,37 @@ function getAllColumnsForMode() {
     { key: "OTH",      label: "OTH", cls: "col-st", wch: 7 },
     { key: "CBW",      label: "CBW", cls: "col-st", wch: 7 }
   ];
+
+  if (VIEW_MODE === "scptsp") {
+    return [
+      { key: "sl",       label: "ಕ್ರ.ಸಂ", cls: "col-sl", isText: true, wch: 7 },
+      { key: "div",      label: "ವಲಯ / ವಿಭಾಗ", cls: "col-div", isText: true, wch: 16 },
+      { key: "lekka",    label: "ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ", cls: "col-wrap", isText: true, wch: 22 },
+      { key: "workType", label: "ಬೋರ್‌ವೆಲ್/ ಚೆಕ್‌ಡ್ಯಾಂ/ಏತ ನೀರಾವರಿ", cls: "col-wrap", isText: true, wch: 24 },
+      ...metricCols
+    ];
+  }
+
+  const midCols = VIEW_MODE === "jille"
+    ? [{ key: "dist", label: "ಜಿಲ್ಲೆ", cls: "col-wrap", isText: true, wch: 22 }]
+    : VIEW_MODE === "mathakshethra"
+      ? [{ key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", isText: true, wch: 22 }]
+      : VIEW_MODE === "taluk"
+        ? [
+            { key: "const", label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", isText: true, wch: 22 },
+            { key: "taluk", label: "ತಾಲ್ಲೂಕು", cls: "col-wrap", isText: true, wch: 22 }
+          ]
+        : [];
+
+  return [
+    { key: "sl",    label: "ಕ್ರ.ಸಂ", cls: "col-sl", isText: true, wch: 7 },
+    { key: "div",   label: "ವಲಯ / ವಿಭಾಗ", cls: "col-div", isText: true, wch: 16 },
+    ...midCols,
+    { key: "lekka", label: "ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ", cls: "col-wrap", isText: true, wch: 22 },
+    ...metricCols
+  ];
 }
+
 function getVisibleColumns() {
   return getAllColumnsForMode().filter(c => !HIDDEN_COLS.has(c.key));
 }
@@ -224,17 +323,17 @@ function renderHiddenColsBar() {
   });
 }
 
+// Recompute exact sticky left offsets (safe with rowspan & full-width banners)
 function syncStickyLeftOffsets() {
   const table = el("abstractTable");
   if (!table) return;
 
-  // Clear any previous sticky classes/offsets first
   table.querySelectorAll(".sticky-col").forEach(cell => {
     cell.classList.remove("sticky-col", "sticky-col-edge");
     cell.style.left = "";
   });
 
-  const stickyKeys = new Set(["sl", "div", "dist", "const", "taluk", "lekka"]);
+  const stickyKeys = new Set(["sl", "div", "dist", "const", "taluk", "lekka", "workType"]);
   const visible = LAST_VISIBLE_COLS;
   const stickyIndices = [];
   for (let i = 0; i < visible.length && stickyIndices.length < 3; i++) {
@@ -255,10 +354,11 @@ function syncStickyLeftOffsets() {
 
   const lastStickyIdx = stickyIndices[stickyIndices.length - 1];
   table.querySelectorAll("tr").forEach(tr => {
+    if (tr.classList.contains("scp-banner-row")) return;
     const cells = tr.children;
     stickyIndices.forEach(colIdx => {
       const cell = cells[colIdx];
-      if (!cell) return;
+      if (!cell || cell.colSpan > 1) return;
       cell.classList.add("sticky-col");
       cell.style.left = offsets[colIdx] + "px";
       if (colIdx === lastStickyIdx) cell.classList.add("sticky-col-edge");
@@ -356,18 +456,14 @@ async function loadData(forceSpinner = false) {
   }
 }
 
-// ================= DROPDOWNS =================
-function fillSelect(selectEl, values, keepValue = true) {
-  if (!selectEl) return;
-  const prev = keepValue ? selectEl.value : "ALL";
-  selectEl.innerHTML = '<option value="ALL">ALL</option>';
-  values.forEach(v => {
-    const opt = document.createElement("option");
-    opt.value = v;
-    opt.textContent = v;
-    selectEl.appendChild(opt);
-  });
-  selectEl.value = values.includes(prev) ? prev : "ALL";
+// ================= MULTI-SELECT DROPDOWN ENGINE =================
+function getMultiOptionLabel(key, val) {
+  if (key === "overdueRange") return OVERDUE_LABEL_MAP[val] || val;
+  if (key === "woYear") {
+    if (val === "ISSUED") return "Issued (Any Date)";
+    if (val === "BLANK") return "Not Issued (Blank)";
+  }
+  return val;
 }
 
 function syncMultiSelectUI(key) {
@@ -387,25 +483,39 @@ function syncMultiSelectUI(key) {
       trigger.textContent = "ALL";
       trigger.classList.remove("active-filter");
     } else {
-      const arr = [...set];
+      const arr = [...set].map(v => getMultiOptionLabel(key, v));
       trigger.textContent = arr.length <= 2 ? arr.join(", ") : `${arr.slice(0, 2).join(", ")} +${arr.length - 2}`;
       trigger.classList.add("active-filter");
     }
   }
 }
 
-function populateMultiSelect(key, values) {
+function populateMultiSelect(key, items) {
   const wrap = el(MULTI_WRAPPER_IDS[key]);
   if (!wrap) return;
   const menu = wrap.querySelector(".ms-menu");
   if (!menu) return;
 
-  const validSet = new Set(values);
+  const normalized = items.map(it =>
+    typeof it === "string" ? { value: it, label: it } : it
+  );
+  const validSet = new Set(normalized.map(it => it.value));
+
   [...MULTI_SELECTED[key]].forEach(v => {
     if (!validSet.has(v)) MULTI_SELECTED[key].delete(v);
   });
 
   menu.innerHTML = "";
+
+  // Add search box inside menu if list has >8 items
+  let searchInput = null;
+  if (normalized.length > 8) {
+    searchInput = document.createElement("input");
+    searchInput.type = "text";
+    searchInput.className = "ms-search";
+    searchInput.placeholder = "Search...";
+    menu.appendChild(searchInput);
+  }
 
   const allLabel = document.createElement("label");
   allLabel.className = "ms-option ms-option-all";
@@ -416,89 +526,93 @@ function populateMultiSelect(key, values) {
   allCb.addEventListener("change", () => {
     MULTI_SELECTED[key].clear();
     syncMultiSelectUI(key);
-    if (key === "div") updateDependentDropdowns();
+    if (key === "div" || key === "dist" || key === "taluk") updateDependentDropdowns();
+    COMPLETE_PAGE = 1;
     renderDashboard();
   });
   allLabel.appendChild(allCb);
   allLabel.appendChild(document.createTextNode("ALL"));
   menu.appendChild(allLabel);
 
-  values.forEach(val => {
+  const optionLabels = [];
+  normalized.forEach(({ value, label }) => {
     const lbl = document.createElement("label");
     lbl.className = "ms-option";
+    lbl.dataset.searchText = label.toLowerCase();
     const cb = document.createElement("input");
     cb.type = "checkbox";
-    cb.value = val;
-    cb.checked = MULTI_SELECTED[key].has(val);
+    cb.value = value;
+    cb.checked = MULTI_SELECTED[key].has(value);
     cb.addEventListener("change", () => {
-      if (cb.checked) MULTI_SELECTED[key].add(val);
-      else MULTI_SELECTED[key].delete(val);
+      if (cb.checked) MULTI_SELECTED[key].add(value);
+      else MULTI_SELECTED[key].delete(value);
       syncMultiSelectUI(key);
-      if (key === "div") updateDependentDropdowns();
+      if (key === "div" || key === "dist" || key === "taluk") updateDependentDropdowns();
+      COMPLETE_PAGE = 1;
       renderDashboard();
     });
     lbl.appendChild(cb);
-    lbl.appendChild(document.createTextNode(val));
+    lbl.appendChild(document.createTextNode(label));
     menu.appendChild(lbl);
+    optionLabels.push(lbl);
   });
+
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      const q = searchInput.value.trim().toLowerCase();
+      optionLabels.forEach(lbl => {
+        lbl.style.display = !q || lbl.dataset.searchText.includes(q) ? "flex" : "none";
+      });
+    });
+  }
 
   syncMultiSelectUI(key);
 }
 
 function populateBaseDropdowns() {
   const divs = [...new Set(ALL_WORKS.map(w => w[IX.DIV]).filter(Boolean))].sort();
-  const lekkas = [...new Set(ALL_WORKS.map(w => w[IX.LEKKA]).filter(Boolean))].sort();
-  populateMultiSelect("status", STATUS_OPTIONS);
-  populateMultiSelect("lekka", lekkas);
-  populateMultiSelect("div", divs);
-
+  const lekkas = sortByHoaOrder([...new Set(ALL_WORKS.map(w => w[IX.LEKKA]).filter(Boolean))]);
   const goFYs = [...new Set(ALL_WORKS.map(w => getFinancialYear(w[IX.GO_DATE])).filter(Boolean))].sort().reverse();
   const woFYs = [...new Set(ALL_WORKS.map(w => getFinancialYear(w[IX.WO_DATE])).filter(Boolean))].sort().reverse();
 
-  fillSelect(filters.goRange, goFYs);
-
-  if (filters.woYear) {
-    const prevWo = filters.woYear.value;
-    filters.woYear.innerHTML = `
-      <option value="ALL">ALL</option>
-      <option value="ISSUED">Issued (Any Date)</option>
-      <option value="BLANK">Not Issued (Blank)</option>
-    `;
-    woFYs.forEach(fy => {
-      const o = document.createElement("option");
-      o.value = fy;
-      o.textContent = fy;
-      filters.woYear.appendChild(o);
-    });
-    filters.woYear.value = ["ALL", "ISSUED", "BLANK", ...woFYs].includes(prevWo) ? prevWo : "ALL";
-  }
+  populateMultiSelect("status", STATUS_OPTIONS);
+  populateMultiSelect("lekka", lekkas);
+  populateMultiSelect("div", divs);
+  populateMultiSelect("overdueRange", OVERDUE_OPTIONS);
+  populateMultiSelect("goRange", goFYs);
+  populateMultiSelect("woYear", [
+    { value: "ISSUED", label: "Issued (Any Date)" },
+    { value: "BLANK", label: "Not Issued (Blank)" },
+    ...woFYs.map(fy => ({ value: fy, label: fy }))
+  ]);
 }
 
+// Cascading Multi-Select: Division -> District -> Taluk -> Constituency
 function updateDependentDropdowns() {
   const byDiv = MULTI_SELECTED.div.size === 0
     ? ALL_WORKS
     : ALL_WORKS.filter(w => MULTI_SELECTED.div.has(w[IX.DIV]));
   const dists = [...new Set(byDiv.map(w => w[IX.DIST]).filter(Boolean))].sort();
-  fillSelect(filters.dist, dists);
+  populateMultiSelect("dist", dists);
 
-  const distVal = filters.dist?.value || "ALL";
-  const byDist = distVal === "ALL" ? byDiv : byDiv.filter(w => w[IX.DIST] === distVal);
+  const byDist = MULTI_SELECTED.dist.size === 0
+    ? byDiv
+    : byDiv.filter(w => MULTI_SELECTED.dist.has(w[IX.DIST]));
   const taluks = [...new Set(byDist.map(w => w[IX.TALUK]).filter(Boolean))].sort();
-  fillSelect(filters.taluk, taluks);
+  populateMultiSelect("taluk", taluks);
 
-  const talukVal = filters.taluk?.value || "ALL";
-  const byTaluk = talukVal === "ALL" ? byDist : byDist.filter(w => w[IX.TALUK] === talukVal);
+  const byTaluk = MULTI_SELECTED.taluk.size === 0
+    ? byDist
+    : byDist.filter(w => MULTI_SELECTED.taluk.has(w[IX.TALUK]));
   const constis = [...new Set(byTaluk.map(w => w[IX.CONST]).filter(Boolean))].sort();
-  fillSelect(filters.consti, constis);
+  populateMultiSelect("consti", constis);
 }
 
 // ================= FILTERING ENGINE =================
 function getFilteredWorks() {
   const today = new Date();
-  const fSF = filters.sf?.value || "ALL";
-  const fDs = filters.dist?.value || "ALL";
-  const fTl = filters.taluk?.value || "ALL";
-  const fCn = filters.consti?.value || "ALL";
+  const fSF = fSFEl?.value || "ALL";
+
   const parseBound = (raw, defaultOp) => {
     const m = String(raw || "").trim().match(/^(>=|<=|>|<)?\s*(\d+(?:\.\d+)?)$/);
     if (!m) return null;
@@ -506,18 +620,15 @@ function getFilteredWorks() {
   };
   const minBound = parseBound(estMinEl?.value, ">=");
   const maxBound = parseBound(estMaxEl?.value, "<");
-  const fOv = filters.overdueRange?.value || "ALL";
-  const fGo = filters.goRange?.value || "ALL";
-  const fWo = filters.woYear?.value || "ALL";
 
   return ALL_WORKS.filter(w => {
     if (fSF !== "ALL" && w[IX.SF] !== fSF) return false;
     if (MULTI_SELECTED.status.size > 0 && !MULTI_SELECTED.status.has(w[IX.STATUS])) return false;
     if (MULTI_SELECTED.lekka.size > 0 && !MULTI_SELECTED.lekka.has(w[IX.LEKKA])) return false;
     if (MULTI_SELECTED.div.size > 0 && !MULTI_SELECTED.div.has(w[IX.DIV])) return false;
-    if (fDs !== "ALL" && w[IX.DIST] !== fDs) return false;
-    if (fTl !== "ALL" && w[IX.TALUK] !== fTl) return false;
-    if (fCn !== "ALL" && w[IX.CONST] !== fCn) return false;
+    if (MULTI_SELECTED.dist.size > 0 && !MULTI_SELECTED.dist.has(w[IX.DIST])) return false;
+    if (MULTI_SELECTED.taluk.size > 0 && !MULTI_SELECTED.taluk.has(w[IX.TALUK])) return false;
+    if (MULTI_SELECTED.consti.size > 0 && !MULTI_SELECTED.consti.has(w[IX.CONST])) return false;
 
     if (minBound || maxBound) {
       const est = Number(w[IX.EST] || 0);
@@ -532,25 +643,39 @@ function getFilteredWorks() {
       if (maxBound && !checkBound(maxBound)) return false;
     }
 
-    if (OVERDUE_TOGGLE || fOv !== "ALL") {
+    // Overdue Toggle or Multi-Select Overdue Years
+    if (OVERDUE_TOGGLE || MULTI_SELECTED.overdueRange.size > 0) {
       if (!isWorkOverdue(w, today)) return false;
-      if (fOv !== "ALL" && fOv !== "OVERDUE_ANY") {
+      if (MULTI_SELECTED.overdueRange.size > 0 && !MULTI_SELECTED.overdueRange.has("OVERDUE_ANY")) {
         const yrs = yearsBetween(parseIsoDate(w[IX.DUE_DATE]), today);
-        if (fOv === "0-1" && !(yrs < 1)) return false;
-        if (fOv === "1-2" && !(yrs >= 1 && yrs < 2)) return false;
-        if (fOv === "2-3" && !(yrs >= 2 && yrs < 3)) return false;
-        if (fOv === "3-5" && !(yrs >= 3 && yrs < 5)) return false;
-        if (fOv === "5+"  && !(yrs >= 5)) return false;
+        let matchedAny = false;
+        for (const rng of MULTI_SELECTED.overdueRange) {
+          if (rng === "0-1" && yrs < 1) matchedAny = true;
+          if (rng === "1-2" && yrs >= 1 && yrs < 2) matchedAny = true;
+          if (rng === "2-3" && yrs >= 2 && yrs < 3) matchedAny = true;
+          if (rng === "3-5" && yrs >= 3 && yrs < 5) matchedAny = true;
+          if (rng === "5+"  && yrs >= 5) matchedAny = true;
+        }
+        if (!matchedAny) return false;
       }
     }
 
-    if (fGo !== "ALL" && getFinancialYear(w[IX.GO_DATE]) !== fGo) return false;
+    // GO Date FY Multi-Select
+    if (MULTI_SELECTED.goRange.size > 0) {
+      if (!MULTI_SELECTED.goRange.has(getFinancialYear(w[IX.GO_DATE]))) return false;
+    }
 
-    if (fWo !== "ALL") {
+    // Work Order Date FY Multi-Select
+    if (MULTI_SELECTED.woYear.size > 0) {
       const woStr = w[IX.WO_DATE] || "";
-      if (fWo === "ISSUED" && !woStr) return false;
-      if (fWo === "BLANK" && woStr) return false;
-      if (fWo !== "ISSUED" && fWo !== "BLANK" && getFinancialYear(woStr) !== fWo) return false;
+      const woFY = getFinancialYear(woStr);
+      let woMatched = false;
+      for (const opt of MULTI_SELECTED.woYear) {
+        if (opt === "ISSUED" && woStr) woMatched = true;
+        else if (opt === "BLANK" && !woStr) woMatched = true;
+        else if (opt === woFY && woFY) woMatched = true;
+      }
+      if (!woMatched) return false;
     }
 
     return true;
@@ -616,9 +741,17 @@ function addBucket(target, src, grantToAdd) {
 
 function updateFilterHighlights() {
   const activeTags = [];
-  ["status", "lekka", "div"].forEach(k => {
+
+  if (fSFEl) {
+    const isActive = fSFEl.value !== "ALL";
+    fSFEl.classList.toggle("active-filter", isActive);
+    if (isActive) activeTags.push(fSFEl.options[fSFEl.selectedIndex].text);
+  }
+
+  MULTI_KEYS.forEach(k => {
     if (MULTI_SELECTED[k].size > 0) {
-      activeTags.push([...MULTI_SELECTED[k]].join(", "));
+      const labels = [...MULTI_SELECTED[k]].map(v => getMultiOptionLabel(k, v));
+      activeTags.push(labels.length <= 2 ? labels.join(", ") : `${labels.slice(0, 2).join(", ")} +${labels.length - 2}`);
     }
   });
 
@@ -640,13 +773,24 @@ function updateFilterHighlights() {
   }
 }
 
-// ================= DYNAMIC ROW BUILDER (RESPECTS HIDDEN COLUMNS) =================
-function buildRowHtml(visibleCols, rowObj) {
-  return visibleCols.map(col => `<td class="${col.cls || ""}">${rowObj.html[col.key] ?? ""}</td>`).join("");
+// ================= DYNAMIC ROW BUILDER (RESPECTS HIDDEN COLUMNS & ROWSPAN MERGES) =================
+function buildRowHtml(visibleCols, rowObj, grantRowSpan = 1, skipGrant = false) {
+  return visibleCols.map(col => {
+    if (col.key === "grant") {
+      if (skipGrant) return "";
+      if (grantRowSpan > 1) {
+        return `<td class="${col.cls || ""} merged-grant-cell" rowspan="${grantRowSpan}">${rowObj.html[col.key] ?? ""}</td>`;
+      }
+    }
+    return `<td class="${col.cls || ""}">${rowObj.html[col.key] ?? ""}</td>`;
+  }).join("");
 }
 
-function buildRowExport(visibleCols, rowObj) {
-  return visibleCols.map(col => rowObj.exp[col.key] ?? "");
+function buildRowExport(visibleCols, rowObj, skipGrant = false) {
+  return visibleCols.map(col => {
+    if (col.key === "grant" && skipGrant) return "";
+    return rowObj.exp[col.key] ?? "";
+  });
 }
 
 function bucketToMaps(b, grantHtml, grantExp, extraTextHtml, extraTextExp) {
@@ -670,12 +814,13 @@ function bucketToMaps(b, grantHtml, grantExp, extraTextHtml, extraTextExp) {
   };
 }
 
-// Pick where subtotal label appears so it stays visible even if lekka column is hidden
 function makeSummaryTextMap(visibleCols, divText, summaryLabel) {
   const keys = visibleCols.map(c => c.key);
-  const map = { sl: "", div: divText, dist: "-", const: "-", taluk: "-", lekka: "" };
+  const map = { sl: "", div: divText, dist: "-", const: "-", taluk: "-", lekka: "", workType: "" };
 
-  if (keys.includes("lekka")) {
+  if (keys.includes("workType")) {
+    map.workType = summaryLabel;
+  } else if (keys.includes("lekka")) {
     map.lekka = summaryLabel;
   } else if (keys.includes("taluk")) {
     map.taluk = summaryLabel;
@@ -691,6 +836,53 @@ function makeSummaryTextMap(visibleCols, divText, summaryLabel) {
   return map;
 }
 
+// Appends a block of data rows and vertically merges consecutive Combined SCP / Combined TSP Grant cells (Pic 2)
+function appendBlockRowsWithGrantMerge(blockRows, visibleCols, tbody) {
+  const hasGrantCol = visibleCols.some(c => c.key === "grant");
+  let i = 0;
+
+  while (i < blockRows.length) {
+    const curr = blockRows[i];
+    let span = 1;
+
+    if (hasGrantCol && curr.mergeGroup) {
+      while (i + span < blockRows.length && blockRows[i + span].mergeGroup === curr.mergeGroup) {
+        span++;
+      }
+    }
+
+    const startExportIdx = LAST_EXPORT_ROWS.length;
+
+    for (let k = 0; k < span; k++) {
+      const item = blockRows[i + k];
+      const isFirst = k === 0;
+      const grantRowSpan = isFirst ? span : 0;
+      const skipGrant = !isFirst;
+
+      const tr = document.createElement("tr");
+      tr.className = "data-row";
+      tr.innerHTML = buildRowHtml(visibleCols, item.rowObj, grantRowSpan, skipGrant);
+      if (item.works && item.works.length > 0) {
+        tr.addEventListener("click", () => openWorkModal(item.modalTitle, item.works));
+      }
+      tbody.appendChild(tr);
+
+      LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, item.rowObj, skipGrant));
+      LAST_EXPORT_ROW_TYPES.push("data");
+    }
+
+    if (hasGrantCol && span > 1) {
+      LAST_EXPORT_MERGES.push({
+        start: startExportIdx,
+        end: startExportIdx + span - 1,
+        colKey: "grant"
+      });
+    }
+
+    i += span;
+  }
+}
+
 // ================= TABLE RENDERING =================
 function buildTableHeader(visibleCols) {
   const thead = el("abstractHead");
@@ -703,7 +895,6 @@ function buildTableHeader(visibleCols) {
     th.className = col.cls || "";
     th.innerHTML = `<span>${col.label}</span>`;
 
-    // Add × hide button (prevent hiding if only 1 column remains)
     if (visibleCols.length > 1) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -725,7 +916,7 @@ function buildTableHeader(visibleCols) {
   trNums.className = "num-row";
   visibleCols.forEach((_, idx) => {
     const th = document.createElement("th");
-    th.textContent = idx + 1; // Sequential numbering of visible columns
+    th.textContent = idx + 1;
     trNums.appendChild(th);
   });
 
@@ -750,6 +941,7 @@ function renderDashboard() {
   tfoot.innerHTML = "";
   LAST_EXPORT_ROWS = [];
   LAST_EXPORT_ROW_TYPES = [];
+  LAST_EXPORT_MERGES = [];
 
   if (VIEW_MODE === "complete") {
     el("completeBar")?.classList.remove("hidden");
@@ -758,10 +950,21 @@ function renderDashboard() {
   }
   el("completeBar")?.classList.add("hidden");
 
+  if (VIEW_MODE === "scptsp") {
+    renderScpTspAbstract(filtered, visibleCols);
+    return;
+  }
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="${visibleCols.length}" style="padding:28px;color:#64748b;">ಆಯ್ಕೆ ಮಾಡಿದ ಫಿಲ್ಟರ್‌ಗಳಿಗೆ ಯಾವುದೇ ಕಾಮಗಾರಿಗಳು ಕಂಡುಬಂದಿಲ್ಲ.</td></tr>`;
+    if (el("rowCountMeta")) el("rowCountMeta").textContent = "0 ಸಾಲುಗಳು";
+    return;
+  }
+
   let totalDataRows = 0;
   const grand = emptyBucket();
 
-  // 1. TOP ZONE SUMMARY BLOCK ("ಉತ್ತರ ವಲಯ") — shown in ALL 3 modes when >1 division
+  // 1. TOP ZONE SUMMARY BLOCK ("ಉತ್ತರ ವಲಯ") — shown in ALL abstract modes when >1 division
   const activeDivs = [...new Set(filtered.map(w => w[IX.DIV]))];
   if (activeDivs.length > 1) {
     const zoneMap = new Map();
@@ -774,9 +977,10 @@ function renderDashboard() {
 
     const zoneTotal = emptyBucket();
     const countedZoneGrants = new Set();
+    const zoneBlockRows = [];
     let zSl = 1;
 
-    [...zoneMap.keys()].sort().forEach(lek => {
+    sortByHoaOrder([...zoneMap.keys()]).forEach(lek => {
       const { bucket, works } = zoneMap.get(lek);
       finalizeBucket(bucket);
 
@@ -803,22 +1007,22 @@ function renderDashboard() {
         ? `${fmt(lekGrantSum)}<span class="grant-combined">${combinedTag}</span>`
         : fmt(lekGrantSum);
       const gExp = isCombined
-        ? `${fmt(lekGrantSum)} ${combinedTag}`
+        ? `${fmt(lekGrantSum)}\n${combinedTag}`
         : Number(fmt(lekGrantSum));
 
       const textMap = { sl: zSl, div: "ಉತ್ತರ ವಲಯ", dist: "-", const: "-", taluk: "-", lekka: lek };
       const rowObj = bucketToMaps(bucket, gHtml, gExp, textMap, textMap);
 
-      const tr = document.createElement("tr");
-      tr.className = "data-row";
-      tr.innerHTML = buildRowHtml(visibleCols, rowObj);
-      tr.addEventListener("click", () => openWorkModal(`ಉತ್ತರ ವಲಯ — ${lek} (${works.length} ಕಾಮಗಾರಿಗಳು)`, works));
-      tbody.appendChild(tr);
-
-      LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, rowObj));
-      LAST_EXPORT_ROW_TYPES.push("data");
+      zoneBlockRows.push({
+        rowObj,
+        works,
+        modalTitle: `ಉತ್ತರ ವಲಯ — ${lek} (${works.length} ಕಾಮಗಾರಿಗಳು)`,
+        mergeGroup: isCombined ? `ZONE_${gKey}` : null
+      });
       zSl++;
     });
+
+    appendBlockRowsWithGrantMerge(zoneBlockRows, visibleCols, tbody);
 
     const zSumText = makeSummaryTextMap(visibleCols, "ಉತ್ತರ ವಲಯ", "👉 ಉತ್ತರ ವಲಯ ಒಟ್ಟು");
     const zSumObj = bucketToMaps(zoneTotal, fmt(zoneTotal.grant), Number(fmt(zoneTotal.grant)), zSumText, zSumText);
@@ -831,7 +1035,7 @@ function renderDashboard() {
     LAST_EXPORT_ROW_TYPES.push("zoneSub");
   }
 
-  // 2. GROUP BY DIVISION FIRST (so every Division stays together cleanly)
+  // 2. GROUP BY DIVISION FIRST
   const divMap = new Map();
   filtered.forEach(w => {
     const d = w[IX.DIV];
@@ -854,9 +1058,10 @@ function renderDashboard() {
 
       const divTotal = emptyBucket();
       const countedGrantKeys = new Set();
+      const divBlockRows = [];
       let sl = 1;
 
-      [...lekMap.keys()].sort().forEach(lek => {
+      sortByHoaOrder([...lekMap.keys()]).forEach(lek => {
         const { bucket, works } = lekMap.get(lek);
         finalizeBucket(bucket);
 
@@ -872,23 +1077,23 @@ function renderDashboard() {
           ? `${fmt(gm.value)}<span class="grant-combined">${gm.combinedTag}</span>`
           : fmt(gm.value);
         const gExp = gm.combined
-          ? `${fmt(gm.value)} ${gm.combinedTag}`
+          ? `${fmt(gm.value)}\n${gm.combinedTag}`
           : Number(fmt(gm.value));
 
-        const textMap = { sl, div, const: "", taluk: "", lekka: lek };
+        const textMap = { sl, div, dist: "", const: "", taluk: "", lekka: lek };
         const rowObj = bucketToMaps(bucket, gHtml, gExp, textMap, textMap);
 
-        const tr = document.createElement("tr");
-        tr.className = "data-row";
-        tr.innerHTML = buildRowHtml(visibleCols, rowObj);
-        tr.addEventListener("click", () => openWorkModal(`${div} — ${lek} (${works.length} ಕಾಮಗಾರಿಗಳು)`, works));
-        tbody.appendChild(tr);
-
-        LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, rowObj));
-        LAST_EXPORT_ROW_TYPES.push("data");
+        divBlockRows.push({
+          rowObj,
+          works,
+          modalTitle: `${div} — ${lek} (${works.length} ಕಾಮಗಾರಿಗಳು)`,
+          mergeGroup: gm.combined ? `${div}_${gm.key}` : null
+        });
         sl++;
         totalDataRows++;
       });
+
+      appendBlockRowsWithGrantMerge(divBlockRows, visibleCols, tbody);
 
       addBucket(grand, divTotal, divTotal.grant);
       const subText = makeSummaryTextMap(visibleCols, div, `👉 ${div} ಒಟ್ಟು`);
@@ -903,7 +1108,7 @@ function renderDashboard() {
       LAST_EXPORT_ROW_TYPES.push("sub");
 
     } else {
-      // ----- MATHAKSHETHRA WISE / TALUK WISE MODE -----
+      // ----- JILLE WISE / MATHAKSHETHRA WISE / TALUK WISE MODE -----
       const subMap = new Map();
       divWorks.forEach(w => {
         const subName = VIEW_MODE === "jille"
@@ -929,14 +1134,14 @@ function renderDashboard() {
       [...subMap.keys()].sort().forEach(subName => {
         const lMap = subMap.get(subName);
         const subTotal = emptyBucket();
+        const subBlockRows = [];
         let sl = 1;
 
-        [...lMap.keys()].sort().forEach(lek => {
+        sortByHoaOrder([...lMap.keys()]).forEach(lek => {
           const { bucket, works, consts } = lMap.get(lek);
           finalizeBucket(bucket);
           addBucket(subTotal, bucket, 0);
 
-          // Add Division-level grant once per head/combined group
           const gm = getGrantMeta(div, lek);
           let gAdd = 0;
           if (!divGrantKeys.has(gm.key)) {
@@ -952,7 +1157,7 @@ function renderDashboard() {
             ? `${fmt(gm.value)}<span class="grant-combined">${divGrantTag}</span>`
             : "0.00";
           const gExp = gm.value > 0
-            ? `${fmt(gm.value)} ${divGrantTag}`
+            ? `${fmt(gm.value)}\n${divGrantTag}`
             : 0;
 
           const distLabel = VIEW_MODE === "jille" ? subName : "";
@@ -961,19 +1166,19 @@ function renderDashboard() {
           const textMap = { sl, div, dist: distLabel, const: constLabel, taluk: talLabel, lekka: lek };
           const rowObj = bucketToMaps(bucket, gHtml, gExp, textMap, textMap);
 
-          const tr = document.createElement("tr");
-          tr.className = "data-row";
-          tr.innerHTML = buildRowHtml(visibleCols, rowObj);
-          tr.addEventListener("click", () => openWorkModal(`${div} / ${subName} — ${lek} (${works.length} ಕಾಮಗಾರಿಗಳು)`, works));
-          tbody.appendChild(tr);
-
-          LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, rowObj));
-          LAST_EXPORT_ROW_TYPES.push("data");
+          subBlockRows.push({
+            rowObj,
+            works,
+            modalTitle: `${div} / ${subName} — ${lek} (${works.length} ಕಾಮಗಾರಿಗಳು)`,
+            mergeGroup: gm.combined ? `${div}_${subName}_${gm.key}` : null
+          });
           sl++;
           totalDataRows++;
         });
 
-        // Mathakshethra / Taluk Subtotal Row (Light Peach)
+        appendBlockRowsWithGrantMerge(subBlockRows, visibleCols, tbody);
+
+        // Jille / Mathakshethra / Taluk Subtotal Row (Light Peach)
         const subText = makeSummaryTextMap(visibleCols, div, `👉 ${subName} ಒಟ್ಟು`);
         const subObj = bucketToMaps(subTotal, "-", "-", subText, subText);
 
@@ -1020,6 +1225,191 @@ function renderDashboard() {
   requestAnimationFrame(syncStickyLeftOffsets);
 }
 
+// ================= SCP - TSP ABSTRACT RENDERER (MATCHES PIC 3) =================
+function renderScpTspAbstract(filtered, visibleCols) {
+  const tbody = el("abstractBody");
+  const tfoot = el("abstractFoot");
+
+  const scpTspWorks = filtered.filter(w => classifyScpTsp(w[IX.LEKKA]) !== null);
+  if (!scpTspWorks.length) {
+    tbody.innerHTML = `<tr><td colspan="${visibleCols.length}" style="padding:28px;color:#64748b;">ಆಯ್ಕೆ ಮಾಡಿದ ಫಿಲ್ಟರ್‌ಗಳಿಗೆ ಯಾವುದೇ SCP / TSP ಕಾಮಗಾರಿಗಳು ಕಂಡುಬಂದಿಲ್ಲ.</td></tr>`;
+    if (el("rowCountMeta")) el("rowCountMeta").textContent = "0 ಕಾಮಗಾರಿಗಳು";
+    return;
+  }
+
+  const activeDivs = [...new Set(scpTspWorks.map(w => w[IX.DIV]))].sort();
+
+  const SCHEMES = [
+    {
+      num: "1",
+      key: "SCP",
+      headTitle: "4702-ವಿಶೇಷ ಘಟಕ ಯೋಜನೆ",
+      lekkaLabel: "ವಿಶೇಷ ಘಟಕ ಯೋಜನೆ",
+      subTotalLabel: "ಒಟ್ಟಾರೆ (ವಿ.ಘ.ಯೋ)",
+      combinedTag: "(Combined SCP)"
+    },
+    {
+      num: "2",
+      key: "TSP",
+      headTitle: "4702-ಗಿರಿಜನ ಉಪಯೋಜನೆ",
+      lekkaLabel: "ಗಿರಿಜನ ಉಪಯೋಜನೆ",
+      subTotalLabel: "ಒಟ್ಟಾರೆ (ಗಿ.ಉ.ಯೋ)",
+      combinedTag: "(Combined TSP)"
+    }
+  ];
+
+  const WORK_TYPES = [
+    { letter: "a", type: "BOREWELL", label: "ಬೋರ್‌ವೆಲ್" },
+    { letter: "b", type: "CHECKDAM", label: "ಚೆಕ್‌ಡ್ಯಾಂ" },
+    { letter: "c", type: "LIS",      label: "ಏತ ನೀರಾವರಿ" }
+  ];
+
+  function appendBannerRow(title) {
+    const tr = document.createElement("tr");
+    tr.className = "scp-banner-row";
+    tr.innerHTML = `<td colspan="${visibleCols.length}">${title}</td>`;
+    tbody.appendChild(tr);
+
+    const rowIdx = LAST_EXPORT_ROWS.length;
+    const expArr = Array(visibleCols.length).fill("");
+    expArr[0] = title;
+    LAST_EXPORT_ROWS.push(expArr);
+    LAST_EXPORT_ROW_TYPES.push("banner");
+    if (visibleCols.length > 1) {
+      LAST_EXPORT_MERGES.push({ start: rowIdx, end: rowIdx, fullRow: true });
+    }
+  }
+
+  function appendSchemeHeaderRow(num, headTitle) {
+    const htmlMap = {};
+    const expMap = {};
+    visibleCols.forEach(c => { htmlMap[c.key] = ""; expMap[c.key] = ""; });
+    htmlMap.sl = num;
+    expMap.sl = num;
+
+    const targetKey = visibleCols.some(c => c.key === "workType")
+      ? "workType"
+      : visibleCols.some(c => c.key === "lekka")
+        ? "lekka"
+        : visibleCols[0].key;
+    htmlMap[targetKey] = headTitle;
+    expMap[targetKey] = headTitle;
+
+    const tr = document.createElement("tr");
+    tr.className = "scp-group-head";
+    tr.innerHTML = buildRowHtml(visibleCols, { html: htmlMap, exp: expMap });
+    tbody.appendChild(tr);
+
+    LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, { html: htmlMap, exp: expMap }));
+    LAST_EXPORT_ROW_TYPES.push("groupHead");
+  }
+
+  function renderScpTspUnitBlock(unitName, unitWorks, divsForGrant, totalLabel, isZone) {
+    const unitGrand = emptyBucket();
+
+    SCHEMES.forEach(sc => {
+      appendSchemeHeaderRow(sc.num, sc.headTitle);
+
+      let schemeGrant = 0;
+      divsForGrant.forEach(d => {
+        schemeGrant += Number((GRANTS[d] || {})[sc.key] || 0);
+      });
+
+      const schemeTotal = emptyBucket();
+      const gHtml = `${fmt(schemeGrant)}<span class="grant-combined">${sc.combinedTag}</span>`;
+      const gExp = `${fmt(schemeGrant)}\n${sc.combinedTag}`;
+      const blockRows = [];
+
+      WORK_TYPES.forEach(wt => {
+        const matched = unitWorks.filter(w => {
+          const info = classifyScpTsp(w[IX.LEKKA]);
+          return info && info.scheme === sc.key && info.type === wt.type;
+        });
+        const bucket = emptyBucket();
+        matched.forEach(w => addWorkToBucket(bucket, w));
+        finalizeBucket(bucket);
+        addBucket(schemeTotal, bucket, 0);
+
+        const textMap = {
+          sl: wt.letter,
+          div: unitName,
+          lekka: sc.lekkaLabel,
+          workType: wt.label
+        };
+        const rowObj = bucketToMaps(bucket, gHtml, gExp, textMap, textMap);
+
+        blockRows.push({
+          rowObj,
+          works: matched,
+          modalTitle: `${unitName} — ${sc.lekkaLabel} (${wt.label}) — ${matched.length} ಕಾಮಗಾರಿಗಳು`,
+          mergeGroup: `${unitName}_${sc.key}`
+        });
+      });
+
+      appendBlockRowsWithGrantMerge(blockRows, visibleCols, tbody);
+
+      schemeTotal.grant = schemeGrant;
+      addBucket(unitGrand, schemeTotal, schemeGrant);
+
+      // Category Subtotal Row: ಒಟ್ಟಾರೆ (ವಿ.ಘ.ಯೋ) / ಒಟ್ಟಾರೆ (ಗಿ.ಉ.ಯೋ)
+      const catText = makeSummaryTextMap(visibleCols, "", sc.subTotalLabel);
+      const catObj = bucketToMaps(schemeTotal, fmt(schemeGrant), Number(fmt(schemeGrant)), catText, catText);
+      const catTr = document.createElement("tr");
+      catTr.className = "scp-cat-sub";
+      catTr.innerHTML = buildRowHtml(visibleCols, catObj);
+      tbody.appendChild(catTr);
+
+      LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, catObj));
+      LAST_EXPORT_ROW_TYPES.push("catSub");
+    });
+
+    // Unit Total Row (Warm Peach): ಸಣ್ಣ ನೀರಾವರಿ (ಉ) ಒಟ್ಟು / <Division> ಒಟ್ಟು
+    const totText = makeSummaryTextMap(visibleCols, "", totalLabel);
+    const totObj = bucketToMaps(unitGrand, fmt(unitGrand.grant), Number(fmt(unitGrand.grant)), totText, totText);
+    const totTr = document.createElement("tr");
+    totTr.className = isZone ? "subtotal-row zone-subtotal" : "subtotal-row";
+    totTr.innerHTML = buildRowHtml(visibleCols, totObj);
+    tbody.appendChild(totTr);
+
+    LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, totObj));
+    LAST_EXPORT_ROW_TYPES.push(isZone ? "zoneSub" : "sub");
+
+    return unitGrand;
+  }
+
+  // 1. Top Zone Summary Block (when >1 division)
+  if (activeDivs.length > 1) {
+    appendBannerRow("ಸಣ್ಣ ನೀರಾವರಿ (ಉ) ವಲಯ");
+    renderScpTspUnitBlock("ಉತ್ತರ ವಲಯ", scpTspWorks, activeDivs, "ಸಣ್ಣ ನೀರಾವರಿ (ಉ) ಒಟ್ಟು", true);
+  }
+
+  // 2. Division-wise Section
+  appendBannerRow("ವಿಭಾಗವಾರು");
+  const grand = emptyBucket();
+  activeDivs.forEach(div => {
+    const divWorks = scpTspWorks.filter(w => w[IX.DIV] === div);
+    const divTotal = renderScpTspUnitBlock(div, divWorks, [div], `${div} ಒಟ್ಟು`, false);
+    addBucket(grand, divTotal, divTotal.grant);
+  });
+
+  // 3. Sticky Footer Grand Total
+  const grandText = makeSummaryTextMap(visibleCols, "ಉತ್ತರ ವಲಯ", "ಒಟ್ಟು (GRAND TOTAL)");
+  const grandObj = bucketToMaps(grand, fmt(grand.grant), Number(fmt(grand.grant)), grandText, grandText);
+  const gTr = document.createElement("tr");
+  gTr.className = "grand-row";
+  gTr.innerHTML = buildRowHtml(visibleCols, grandObj);
+  tfoot.appendChild(gTr);
+
+  LAST_EXPORT_ROWS.push(buildRowExport(visibleCols, grandObj));
+  LAST_EXPORT_ROW_TYPES.push("grand");
+
+  if (el("rowCountMeta")) {
+    el("rowCountMeta").textContent = `${activeDivs.length} ವಿಭಾಗಗಳು • ${fmtInt(grand.totCnt)} SCP/TSP ಕಾಮಗಾರಿಗಳು`;
+  }
+
+  requestAnimationFrame(syncStickyLeftOffsets);
+}
+
 // ================= COMPLETE DETAILS RENDERER (ALL 31 COLUMNS) =================
 function renderCompleteDetails(filtered, visibleCols) {
   const tbody = el("abstractBody");
@@ -1033,7 +1423,6 @@ function renderCompleteDetails(filtered, visibleCols) {
     return;
   }
 
-  // Optional keyword search inside Complete Details
   const q = COMPLETE_SEARCH.trim().toLowerCase();
   const list = !q ? filtered : filtered.filter(w => {
     const d = getWorkDetail(w);
@@ -1048,7 +1437,6 @@ function renderCompleteDetails(filtered, visibleCols) {
     return;
   }
 
-  // Pagination calculation
   const totalCount = list.length;
   const pageSize = COMPLETE_PAGE_SIZE === "ALL" ? totalCount : Number(COMPLETE_PAGE_SIZE || 100);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -1062,7 +1450,6 @@ function renderCompleteDetails(filtered, visibleCols) {
   if (el("btnPrevPage")) el("btnPrevPage").disabled = COMPLETE_PAGE <= 1;
   if (el("btnNextPage")) el("btnNextPage").disabled = COMPLETE_PAGE >= totalPages;
 
-  // Build totals + full export rows (ALL filtered rows, not just current page)
   const totals = { est: 0, ayacut: 0, cont: 0, rev: 0, mar26: 0, exp2627: 0, totExp: 0, pendBill: 0, bal: 0 };
   const pageHtmlParts = [];
 
@@ -1126,7 +1513,6 @@ function renderCompleteDetails(filtered, visibleCols) {
     LAST_EXPORT_ROWS.push(visibleCols.map(c => rowMap[c.key] ?? ""));
     LAST_EXPORT_ROW_TYPES.push("data");
 
-    // Only build DOM HTML for rows on the current page (keeps UI instant!)
     if (i >= startIdx && i < endIdx) {
       const cells = visibleCols.map(c => {
         const val = ["est", "cont", "rev", "mar26", "exp2627", "totExp", "pendBill", "bal"].includes(c.key)
@@ -1140,7 +1526,6 @@ function renderCompleteDetails(filtered, visibleCols) {
 
   tbody.innerHTML = pageHtmlParts.join("");
 
-  // Sticky Grand Total Footer across all filtered works
   const totMap = {
     sl: "", div: "ಒಟ್ಟು", dist: "-", taluk: "-", const: "-", lekka: `${fmtInt(totalCount)} ಕಾಮಗಾರಿಗಳು`,
     workName: "ಒಟ್ಟು (GRAND TOTAL)", sf: "",
@@ -1169,11 +1554,12 @@ function renderCompleteDetails(filtered, visibleCols) {
   }
   requestAnimationFrame(syncStickyLeftOffsets);
 }
+
 // ================= WORK DRILL-DOWN MODAL =================
 async function ensureWorkNamesLoaded() {
   if (WORK_NAMES) return;
   try {
-    const res = await fetch(`${FIREBASE_DB_URL.replace(/\/$/, "")}${NAMES_PATH}`);
+    const res = await fetch(`${FIREBASE_DB_URL.replace(/\/$/, "")}${NAMES_PATH}?t=${Date.now()}`, { cache: "no-store" });
     if (res.ok) {
       const arr = await res.json();
       WORK_NAMES = Array.isArray(arr) ? arr : [];
@@ -1229,9 +1615,9 @@ function renderModalRows(list) {
       <td>${fmt(w[IX.REV])}</td>
       <td>${fmt(totExp)}</td>
       <td>${fmt(bal)}</td>
-      <td>${w[IX.GO_DATE] || "—"}</td>
-      <td>${w[IX.WO_DATE] || "—"}</td>
-      <td>${w[IX.DUE_DATE] || "—"}</td>
+      <td>${fmtDisplayDate(w[IX.GO_DATE])}</td>
+      <td>${fmtDisplayDate(w[IX.WO_DATE])}</td>
+      <td>${fmtDisplayDate(w[IX.DUE_DATE])}</td>
       <td><strong>${w[IX.STATUS]}</strong></td>
     </tr>`;
   }).join("");
@@ -1258,7 +1644,8 @@ el("modalClose")?.addEventListener("click", () => el("workModal")?.classList.add
 el("workModal")?.addEventListener("click", e => {
   if (e.target === el("workModal")) el("workModal").classList.add("hidden");
 });
-// ================= EXCEL & PDF DOWNLOAD (COLOURED + VISIBLE COLUMNS + ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ) =================
+
+// ================= EXCEL & PDF DOWNLOAD (COLOURED + MERGED + VISIBLE COLUMNS) =================
 el("btnExcel")?.addEventListener("click", () => {
   if (!LAST_EXPORT_ROWS.length || !LAST_VISIBLE_COLS.length) return;
 
@@ -1268,6 +1655,7 @@ el("btnExcel")?.addEventListener("click", () => {
   const modeLabel = VIEW_MODE === "division" ? "Division_Wise"
     : VIEW_MODE === "jille" ? "Jille_Wise"
     : VIEW_MODE === "mathakshethra" ? "Mathakshethra_Wise"
+    : VIEW_MODE === "scptsp" ? "SCP_TSP_Abstract"
     : VIEW_MODE === "complete" ? "Complete_Details"
     : "Taluk_Wise";
 
@@ -1281,8 +1669,21 @@ el("btnExcel")?.addEventListener("click", () => {
   const sheetData = [titleRow, metaRow, visibleHeaders, colNums, ...LAST_EXPORT_ROWS];
   const ws = XLSX.utils.aoa_to_sheet(sheetData);
 
-  // Merge title row across all visible columns
-  ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }];
+  // Merge title row + all Combined SCP/TSP grant merges & SCP-TSP banner rows
+  const merges = [{ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }];
+  const colIndexByKey = {};
+  LAST_VISIBLE_COLS.forEach((col, idx) => { colIndexByKey[col.key] = idx; });
+
+  LAST_EXPORT_MERGES.forEach(m => {
+    if (m.fullRow) {
+      merges.push({ s: { r: 4 + m.start, c: 0 }, e: { r: 4 + m.end, c: colCount - 1 } });
+    } else if (colIndexByKey[m.colKey] !== undefined) {
+      const cIdx = colIndexByKey[m.colKey];
+      merges.push({ s: { r: 4 + m.start, c: cIdx }, e: { r: 4 + m.end, c: cIdx } });
+    }
+  });
+
+  ws["!merges"] = merges;
   ws["!cols"] = LAST_VISIBLE_COLS.map(c => ({ wch: c.wch || 14 }));
   ws["!rows"] = [{ hpt: 24 }, { hpt: 18 }, { hpt: 44 }, { hpt: 20 }];
 
@@ -1295,10 +1696,13 @@ el("btnExcel")?.addEventListener("click", () => {
 
   for (let r = 0; r < sheetData.length; r++) {
     const rowType = r >= 4 ? (LAST_EXPORT_ROW_TYPES[r - 4] || "data") : "";
-    const isZoneSub = rowType === "zoneSub";
-    const isDivSub = rowType === "divSub";
-    const isSub = rowType === "sub";
-    const isGrand = rowType === "grand";
+    const isZoneSub   = rowType === "zoneSub";
+    const isDivSub    = rowType === "divSub";
+    const isSub       = rowType === "sub";
+    const isGrand     = rowType === "grand";
+    const isBanner    = rowType === "banner";
+    const isGroupHead = rowType === "groupHead";
+    const isCatSub    = rowType === "catSub";
 
     for (let c = 0; c < colCount; c++) {
       const addr = XLSX.utils.encode_cell({ r, c });
@@ -1315,7 +1719,6 @@ el("btnExcel")?.addEventListener("click", () => {
           alignment: { horizontal: c === colCount - 1 ? "right" : "left", vertical: "center" }
         };
       } else if (r === 2) {
-        // Sky-Blue Header Row (matches 2nd pic)
         ws[addr].s = {
           fill: { fgColor: { rgb: "D6E6F5" } },
           font: { bold: true, sz: 10, color: { rgb: "000000" } },
@@ -1323,11 +1726,31 @@ el("btnExcel")?.addEventListener("click", () => {
           border: thinBorder
         };
       } else if (r === 3) {
-        // Blush-Pink Column Numbers Row (matches 2nd pic)
         ws[addr].s = {
           fill: { fgColor: { rgb: "F3D0DB" } },
           font: { bold: true, sz: 10, color: { rgb: "000000" } },
           alignment: { horizontal: "center", vertical: "center" },
+          border: thinBorder
+        };
+      } else if (isBanner) {
+        ws[addr].s = {
+          fill: { fgColor: { rgb: "E8EEF6" } },
+          font: { bold: true, sz: 11, color: { rgb: "0F172A" } },
+          alignment: { horizontal: "left", vertical: "center" },
+          border: thinBorder
+        };
+      } else if (isGroupHead) {
+        ws[addr].s = {
+          fill: { fgColor: { rgb: "FFFFFF" } },
+          font: { bold: true, sz: 10, color: { rgb: "000000" } },
+          alignment: { horizontal: "center", vertical: "center", wrapText: true },
+          border: thinBorder
+        };
+      } else if (isCatSub) {
+        ws[addr].s = {
+          fill: { fgColor: { rgb: "F1F5F9" } },
+          font: { bold: true, sz: 10, color: { rgb: "000000" } },
+          alignment: { horizontal: "center", vertical: "center", wrapText: true },
           border: thinBorder
         };
       } else if (isGrand) {
@@ -1338,7 +1761,6 @@ el("btnExcel")?.addEventListener("click", () => {
           border: thinBorder
         };
       } else if (isDivSub) {
-        // Division Grand Total Row in Mathakshethra / Taluk mode (Rose/Pink)
         ws[addr].s = {
           fill: { fgColor: { rgb: "D99694" } },
           font: { bold: true, sz: 10, color: { rgb: "000000" } },
@@ -1346,7 +1768,6 @@ el("btnExcel")?.addEventListener("click", () => {
           border: thinBorder
         };
       } else if (isZoneSub || isSub) {
-        // Peach Subtotal Row
         ws[addr].s = {
           fill: { fgColor: { rgb: isZoneSub ? "FAD8C3" : "FDE6D8" } },
           font: { bold: true, sz: 10, color: { rgb: "000000" } },
@@ -1354,7 +1775,7 @@ el("btnExcel")?.addEventListener("click", () => {
           border: thinBorder
         };
       } else {
-        // White Data Row — Centered & Bolded
+        // White Data Row — Centered & Regular (Non-Bold)
         ws[addr].s = {
           fill: { fgColor: { rgb: "FFFFFF" } },
           font: { bold: false, sz: 10, color: { rgb: "000000" } },
@@ -1363,9 +1784,8 @@ el("btnExcel")?.addEventListener("click", () => {
         };
       }
 
-      // Format 2-decimal currency columns cleanly in Excel
       const colKey = LAST_VISIBLE_COLS[c]?.key;
-      if (r >= 4 && !isGrand && (colKey === "workName" || colKey === "stage" || colKey === "contractor")) {
+      if (r >= 4 && !isGrand && !isBanner && (colKey === "workName" || colKey === "stage" || colKey === "contractor")) {
         ws[addr].s.alignment = { horizontal: "left", vertical: "center", wrapText: true };
       }
       if (r >= 4 && typeof ws[addr].v === "number" &&
@@ -1376,7 +1796,7 @@ el("btnExcel")?.addEventListener("click", () => {
   }
 
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, modeLabel);
+  XLSX.utils.book_append_sheet(wb, ws, modeLabel.slice(0, 31));
   const stamp = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `North_Zone_${modeLabel}_${stamp}.xlsx`);
 });
@@ -1401,16 +1821,15 @@ document.addEventListener("click", () => {
   document.querySelectorAll(".multi-select.open").forEach(m => m.classList.remove("open"));
 });
 
-filters.dist?.addEventListener("change", () => { updateDependentDropdowns(); renderDashboard(); });
-filters.taluk?.addEventListener("change", () => { updateDependentDropdowns(); renderDashboard(); });
-
-["sf", "consti", "overdueRange", "goRange", "woYear"].forEach(k => {
-  filters[k]?.addEventListener("change", renderDashboard);
+fSFEl?.addEventListener("change", () => {
+  COMPLETE_PAGE = 1;
+  renderDashboard();
 });
 
 let estDebounceTimer = null;
 [estMinEl, estMaxEl].forEach(inp => {
   inp?.addEventListener("input", () => {
+    COMPLETE_PAGE = 1;
     clearTimeout(estDebounceTimer);
     estDebounceTimer = setTimeout(renderDashboard, 200);
   });
@@ -1419,11 +1838,13 @@ let estDebounceTimer = null;
 el("btnOverdue")?.addEventListener("click", () => {
   OVERDUE_TOGGLE = !OVERDUE_TOGGLE;
   el("btnOverdue").classList.toggle("active", OVERDUE_TOGGLE);
+  COMPLETE_PAGE = 1;
   renderDashboard();
 });
 
 el("btnReset")?.addEventListener("click", () => {
-  ["status", "lekka", "div"].forEach(k => {
+  if (fSFEl) fSFEl.value = "ALL";
+  MULTI_KEYS.forEach(k => {
     MULTI_SELECTED[k].clear();
     syncMultiSelectUI(k);
   });
@@ -1448,12 +1869,49 @@ document.querySelectorAll(".view-btn").forEach(btn => {
     document.querySelectorAll(".view-btn").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
     VIEW_MODE = btn.dataset.mode;
+    COMPLETE_PAGE = 1;
     renderDashboard();
   });
 });
 
 el("btnRefresh")?.addEventListener("click", () => loadData(true));
 window.addEventListener("resize", syncStickyLeftOffsets);
+
+el("btnSyncSheet")?.addEventListener("click", async () => {
+  const btn = el("btnSyncSheet");
+  const overlay = el("loadingOverlay");
+  const loadingMsg = document.querySelector("#loadingOverlay p");
+  const defaultMsg = "ಉತ್ತರ ವಲಯದ ದತ್ತಾಂಶವನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...";
+
+  if (!APPS_SCRIPT_SYNC_URL || APPS_SCRIPT_SYNC_URL.includes("PASTE_YOUR")) {
+    alert("Please paste your Apps Script Web App URL in app.js first.");
+    return;
+  }
+
+  btn.disabled = true;
+  btn.style.opacity = "0.65";
+  btn.style.cursor = "wait";
+  if (loadingMsg) loadingMsg.textContent = "Google Sheet ನಿಂದ ಹೊಸ ದತ್ತಾಂಶವನ್ನು ಸಿಂಕ್ ಮಾಡಲಾಗುತ್ತಿದೆ... (5–10 ಸೆಕೆಂಡ್)";
+  overlay?.classList.remove("hidden");
+
+  try {
+    const res = await fetch(`${APPS_SCRIPT_SYNC_URL}?t=${Date.now()}`);
+    const result = await res.json();
+    if (!result.ok) throw new Error(result.message || "Sheet sync failed");
+
+    if (loadingMsg) loadingMsg.textContent = "ಹೊಸ ದತ್ತಾಂಶವನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...";
+    await loadData(true);
+  } catch (err) {
+    console.error(err);
+    alert("Sheet sync error: " + err.message);
+  } finally {
+    if (loadingMsg) loadingMsg.textContent = defaultMsg;
+    overlay?.classList.add("hidden");
+    btn.disabled = false;
+    btn.style.opacity = "";
+    btn.style.cursor = "";
+  }
+});
 
 let completeSearchTimer = null;
 el("completeSearch")?.addEventListener("input", e => {
@@ -1477,40 +1935,6 @@ el("btnNextPage")?.addEventListener("click", () => {
   COMPLETE_PAGE++;
   renderDashboard();
 });
+
 // Start
 loadData(false);
-el("btnSyncSheet")?.addEventListener("click", async () => {
-  const btn = el("btnSyncSheet");
-  const overlay = el("loadingOverlay");
-  const loadingMsg = document.querySelector("#loadingOverlay p");
-  const defaultMsg = "ಉತ್ತರ ವಲಯದ ದತ್ತಾಂಶವನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...";
-
-  if (!APPS_SCRIPT_SYNC_URL || APPS_SCRIPT_SYNC_URL.includes("PASTE_YOUR")) {
-    alert("Please paste your Apps Script Web App URL in app.js first.");
-    return;
-  }
-
-  btn.disabled = true;
-  btn.style.opacity = "0.65";
-  btn.style.cursor = "wait";
-  if (loadingMsg) loadingMsg.textContent = "Google Sheet ನಿಂದ ಹೊಸ ದತ್ತಾಂಶವನ್ನು ಸಿಂಕ್ ಮಾಡಲಾಗುತ್ತಿದೆ... (10–15 ಸೆಕೆಂಡ್)";
-  overlay?.classList.remove("hidden");
-
-  try {
-    const res = await fetch(`${APPS_SCRIPT_SYNC_URL}?t=${Date.now()}`);
-    const result = await res.json();
-    if (!result.ok) throw new Error(result.message || "Sheet sync failed");
-
-    if (loadingMsg) loadingMsg.textContent = "ಹೊಸ ದತ್ತಾಂಶವನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...";
-    await loadData(true);
-  } catch (err) {
-    console.error(err);
-    alert("Sheet sync error: " + err.message);
-  } finally {
-    if (loadingMsg) loadingMsg.textContent = defaultMsg;
-    overlay?.classList.add("hidden");
-    btn.disabled = false;
-    btn.style.opacity = "";
-    btn.style.cursor = "";
-  }
-});
