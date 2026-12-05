@@ -65,6 +65,7 @@
             <button type="button" class="view-btn" data-mode="jille">Jille Wise</button>
             <button type="button" class="view-btn" data-mode="mathakshethra">Mathakshethra Wise</button>
             <button type="button" class="view-btn" data-mode="taluk">Taluk Wise</button>
+            <button type="button" class="view-btn" data-mode="scptsp">SCP TSP Abs.</button>
             <button type="button" class="view-btn" data-mode="complete">Complete Details</button>
           </div>
 
@@ -123,31 +124,35 @@
         </div>
 
         <div class="filter-field">
-          <label for="fDist">ಜಿಲ್ಲೆ (District)</label>
-          <select id="fDist"><option value="ALL">ALL</option></select>
+          <label>ಜಿಲ್ಲೆ (District)</label>
+          <div class="multi-select" id="msDist">
+            <button type="button" class="ms-trigger">ALL</button>
+            <div class="ms-menu"></div>
+          </div>
         </div>
 
         <div class="filter-field">
-          <label for="fTaluk">ತಾಲ್ಲೂಕು (Taluk)</label>
-          <select id="fTaluk"><option value="ALL">ALL</option></select>
+          <label>ತಾಲ್ಲೂಕು (Taluk)</label>
+          <div class="multi-select" id="msTaluk">
+            <button type="button" class="ms-trigger">ALL</button>
+            <div class="ms-menu"></div>
+          </div>
         </div>
 
         <div class="filter-field">
-          <label for="fConst">ಮತಕ್ಷೇತ್ರ (Constituency)</label>
-          <select id="fConst"><option value="ALL">ALL</option></select>
+          <label>ಮತಕ್ಷೇತ್ರ (Constituency)</label>
+          <div class="multi-select" id="msConst">
+            <button type="button" class="ms-trigger">ALL</button>
+            <div class="ms-menu"></div>
+          </div>
         </div>
 
         <div class="filter-field">
-          <label for="fOverdueRange">Overdue (Years)</label>
-          <select id="fOverdueRange">
-            <option value="ALL">ALL</option>
-            <option value="OVERDUE_ANY">All Overdue Works</option>
-            <option value="0-1">&lt; 1 Year Overdue</option>
-            <option value="1-2">1 – 2 Years Overdue</option>
-            <option value="2-3">2 – 3 Years Overdue</option>
-            <option value="3-5">3 – 5 Years Overdue</option>
-            <option value="5+">&gt; 5 Years Overdue</option>
-          </select>
+          <label>Overdue (Years)</label>
+          <div class="multi-select" id="msOverdue">
+            <button type="button" class="ms-trigger">ALL</button>
+            <div class="ms-menu"></div>
+          </div>
         </div>
 
         <div class="filter-field range-filter-field">
@@ -160,24 +165,26 @@
         </div>
 
         <div class="filter-field">
-          <label for="fGoRange">ಸರ್ಕಾರದ ಆದೇಶ ದಿನಾಂಕ (FY)</label>
-          <select id="fGoRange"><option value="ALL">ALL</option></select>
+          <label>ಸರ್ಕಾರದ ಆದೇಶ ದಿನಾಂಕ (FY)</label>
+          <div class="multi-select" id="msGoFY">
+            <button type="button" class="ms-trigger">ALL</button>
+            <div class="ms-menu"></div>
+          </div>
         </div>
 
         <div class="filter-field">
-          <label for="fWoYear">ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ (FY)</label>
-          <select id="fWoYear">
-            <option value="ALL">ALL</option>
-            <option value="ISSUED">Issued (Any Date)</option>
-            <option value="BLANK">Not Issued (Blank)</option>
-          </select>
+          <label>ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ (FY)</label>
+          <div class="multi-select" id="msWoFY">
+            <button type="button" class="ms-trigger">ALL</button>
+            <div class="ms-menu"></div>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- ABSTRACT TABLE -->
     <section class="table-card">
-      <!-- Hidden Columns Restore Bar (appears automatically when any column is hidden) -->
+      <!-- Hidden Columns Restore Bar -->
       <div id="hiddenColsBar" class="hidden-cols-bar hidden no-print">
         <span class="hidden-cols-title">Hidden Columns (Click to Unhide):</span>
         <div id="hiddenColsList" class="hidden-cols-list"></div>
@@ -192,6 +199,7 @@
           <span id="rowCountMeta">0 ಸಾಲುಗಳು</span>
         </div>
       </div>
+
       <!-- Complete Details Search & Pagination Bar -->
       <div id="completeBar" class="complete-bar hidden no-print">
         <input type="text" id="completeSearch" placeholder="ಕಾಮಗಾರಿಯ ಹೆಸರು / ಗುತ್ತಿಗೆದಾರರು / GO ಸಂಖ್ಯೆ / ತಾಲ್ಲೂಕು ಹುಡುಕಿ..." />
@@ -208,6 +216,7 @@
           <button type="button" id="btnNextPage" class="btn btn-ghost">Next ▶</button>
         </div>
       </div>
+
       <div class="table-wrap" id="tableWrap">
         <table id="abstractTable">
           <thead id="abstractHead"></thead>
@@ -287,7 +296,10 @@
       window.addEventListener('resize', syncStickyHeaderOffset);
 
       document.addEventListener('keydown', e => {
-        if (e.key === 'Escape') document.getElementById('workModal').classList.add('hidden');
+        if (e.key === 'Escape') {
+          document.getElementById('workModal').classList.add('hidden');
+          document.querySelectorAll('.multi-select.open').forEach(m => m.classList.remove('open'));
+        }
       });
     })();
   </script>
