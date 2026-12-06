@@ -171,8 +171,7 @@ function getOverdueMetrics(w, today) {
     return { days: "-", years: "-", daysNum: 0 };
   }
 
-  // ಇಂದಿನ ದಿನಾಂಕವನ್ನೂ ಸೇರಿಸಿ ದಿನಗಳ ಎಣಿಕೆ (Including today's date)
-  const diffDays = Math.floor((startOfToday - startOfDue) / 86400000) + 1;
+  const diffDays = Math.floor((startOfToday - startOfDue) / 86400000);
   const diffYears = (diffDays / 365.25).toFixed(1);
   return { days: diffDays, years: diffYears, daysNum: diffDays };
 }
@@ -247,11 +246,11 @@ function getAllColumnsForMode() {
       { key: "pendBill",   label: "ಬಾಕಿ ಬಿಲ್ಲಿನ ಮೊತ್ತ", cls: "", wch: 14 },
       { key: "bal",        label: "ಕಾಮಗಾರಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಲು ಬೇಕಾಗುವ ಬಾಕಿ ಮೊತ್ತ", cls: "", wch: 16 },
       { key: "status",       label: "CP/CF/P/TBS/TP/ETS", cls: "col-st", wch: 11 },
-      { key: "overdueYrs",   label: "Overdue (Years)", cls: "col-overdue-cell", wch: 15 },
-      { key: "overdueDays",  label: "Overdue in Days (Including today's date)", cls: "col-overdue-cell", wch: 22 },
       { key: "stage",        label: "ಕಾಮಗಾರಿ ಪ್ರಸ್ತುತ ಹಂತ", cls: "col-stage", wch: 28 },
-      { key: "cc",         label: "Completion Certificate", cls: "", wch: 12 },
-      { key: "appYear",    label: "ಅನುಮೋದನೆಯಾದ ವರ್ಷ", cls: "", wch: 12 }
+      { key: "cc",           label: "Completion Certificate", cls: "", wch: 12 },
+      { key: "appYear",      label: "ಅನುಮೋದನೆಯಾದ ವರ್ಷ", cls: "", wch: 12 },
+      { key: "overdueYrs",   label: "Overdue (Years)", cls: "col-overdue-cell", wch: 15 },
+      { key: "overdueDays",  label: "Overdue in Days (Excluding starting date)", cls: "col-overdue-cell", wch: 24 }
     ];
   }
 
