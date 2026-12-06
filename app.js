@@ -1445,6 +1445,7 @@ function renderCompleteDetails(filtered, visibleCols) {
   }
 
   const q = COMPLETE_SEARCH.trim().toLowerCase();
+  const today = new Date();
   const list = !q ? filtered : filtered.filter(w => {
     const d = getWorkDetail(w);
     const hay = `${w[IX.DIV]} ${w[IX.DIST]} ${w[IX.TALUK]} ${w[IX.CONST]} ${w[IX.LEKKA]} ${w[IX.STATUS]} ${d[0] || ""} ${d[2] || ""} ${d[3] || ""} ${d[5] || ""} ${d[9] || ""}`.toLowerCase();
@@ -1525,6 +1526,10 @@ function renderCompleteDetails(filtered, visibleCols) {
       totExp: Number(fmt(totExp)),
       pendBill: Number(fmt(pendBill)),
       bal: Number(fmt(bal)),
+      ...(() => {
+        const ov = getOverdueMetrics(w, today);
+        return { overdueYrs: ov.years, overdueDays: ov.days };
+      })(),
       status: w[IX.STATUS] || "-",
       stage: d[9] || "-",
       cc: d[10] || "-",
@@ -1556,7 +1561,7 @@ function renderCompleteDetails(filtered, visibleCols) {
     rev: Number(fmt(totals.rev)), period: "", woDate: "", startDate: "", dueDate: "", compDate: "",
     mar26: Number(fmt(totals.mar26)), exp2627: Number(fmt(totals.exp2627)),
     totExp: Number(fmt(totals.totExp)), pendBill: Number(fmt(totals.pendBill)), bal: Number(fmt(totals.bal)),
-    status: "", stage: "", cc: "", appYear: ""
+    status: "", overdueYrs: "-", overdueDays: "-", stage: "", cc: "", appYear: ""
   };
 
   const gCells = visibleCols.map(c => {
@@ -1806,6 +1811,10 @@ el("btnExcel")?.addEventListener("click", () => {
       }
 
       const colKey = LAST_VISIBLE_COLS[c]?.key;
+      if (r >= 4 && !isGrand && !isBanner && !isGroupHead && !isCatSub && !isSub && !isDivSub && !isZoneSub &&
+          (colKey === "overdueYrs" || colKey === "overdueDays")) {
+        ws[addr].s.fill = { fgColor: { rgb: "FFF6D6" } };
+      }
       if (r >= 4 && !isGrand && !isBanner && (colKey === "workName" || colKey === "stage" || colKey === "contractor")) {
         ws[addr].s.alignment = { horizontal: "left", vertical: "center", wrapText: true };
       }
