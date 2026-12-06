@@ -157,6 +157,25 @@ function getFinancialYear(isoDateStr) {
   return m >= 4 ? `${y}-${y + 1}` : `${y - 1}-${y}`;
 }
 
+function getOverdueMetrics(w, today) {
+  const st = w[IX.STATUS];
+  if (st === "CP" || st === "CF") {
+    return { days: "-", years: "-", daysNum: 0 };
+  }
+  const due = parseIsoDate(w[IX.DUE_DATE]);
+  if (!due) return { days: "-", years: "-", daysNum: 0 };
+
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const startOfDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+  if (startOfDue >= startOfToday) {
+    return { days: "-", years: "-", daysNum: 0 };
+  }
+
+  // ಇಂದಿನ ದಿನಾಂಕವನ್ನೂ ಸೇರಿಸಿ ದಿನಗಳ ಎಣಿಕೆ (Including today's date)
+  const diffDays = Math.floor((startOfToday - startOfDue) / 86400000) + 1;
+  const diffYears = (diffDays / 365.25).toFixed(1);
+  return { days: diffDays, years: diffYears, daysNum: diffDays };
+}
 function isWorkOverdue(w, today) {
   const st = w[IX.STATUS];
   if (st === "CP" || st === "CF") return false;
