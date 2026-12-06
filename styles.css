@@ -825,6 +825,22 @@ html, body {
   padding: 9px 8px;
 }
 
+/* Overdue Columns in Complete Details */
+#abstractTable th.col-overdue-cell,
+#abstractTable td.col-overdue-cell {
+  background: #fff6d6 !important;
+  color: #000000 !important;
+  min-width: 115px;
+}
+
+#abstractTable tbody tr.data-row:hover td.col-overdue-cell {
+  background: #ffefb8 !important;
+}
+
+#abstractTable tfoot tr.grand-row td.col-overdue-cell {
+  background: #16325c !important;
+  color: #ffffff !important;
+}
 /* ================= COMPLETE DETAILS BAR & COLUMNS ================= */
 .complete-bar {
   display: flex;
