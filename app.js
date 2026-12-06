@@ -1445,10 +1445,27 @@ function renderCompleteDetails(filtered, visibleCols) {
 
   const q = COMPLETE_SEARCH.trim().toLowerCase();
   const today = new Date();
-  const list = !q ? filtered : filtered.filter(w => {
+  const searched = !q ? filtered : filtered.filter(w => {
     const d = getWorkDetail(w);
     const hay = `${w[IX.DIV]} ${w[IX.DIST]} ${w[IX.TALUK]} ${w[IX.CONST]} ${w[IX.LEKKA]} ${w[IX.STATUS]} ${d[0] || ""} ${d[2] || ""} ${d[3] || ""} ${d[5] || ""} ${d[9] || ""}`.toLowerCase();
     return hay.includes(q);
+  });
+
+  // Sort Division-wise first, then District -> Taluk -> Constituency -> Work Name
+  const list = [...searched].sort((a, b) => {
+    const divCmp = String(a[IX.DIV] || "").localeCompare(String(b[IX.DIV] || ""), "kn");
+    if (divCmp !== 0) return divCmp;
+
+    const distCmp = String(a[IX.DIST] || "").localeCompare(String(b[IX.DIST] || ""), "kn");
+    if (distCmp !== 0) return distCmp;
+
+    const talukCmp = String(a[IX.TALUK] || "").localeCompare(String(b[IX.TALUK] || ""), "kn");
+    if (talukCmp !== 0) return talukCmp;
+
+    const constCmp = String(a[IX.CONST] || "").localeCompare(String(b[IX.CONST] || ""), "kn");
+    if (constCmp !== 0) return constCmp;
+
+    return String(getWorkDetail(a)[0] || "").localeCompare(String(getWorkDetail(b)[0] || ""), "kn");
   });
 
   if (!list.length) {
