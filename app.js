@@ -1490,8 +1490,6 @@ function renderCompleteDetails(filtered, visibleCols) {
   if (el("btnPrevPage")) el("btnPrevPage").disabled = COMPLETE_PAGE <= 1;
   if (el("btnNextPage")) el("btnNextPage").disabled = COMPLETE_PAGE >= totalPages;
 
-  const totals = {
-
   const totals = { est: 0, ayacut: 0, cont: 0, rev: 0, mar26: 0, exp2627: 0, totExp: 0, pendBill: 0, bal: 0 };
   const pageHtmlParts = [];
 
