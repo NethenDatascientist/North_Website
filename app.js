@@ -113,7 +113,6 @@ const MULTI_WRAPPER_IDS = {
 
 const STATUS_OPTIONS = ["CP", "CF", "P", "TBS", "TP", "ETS", "OTH", "CBW"];
 
-const OVERDUE_OPTIONS = [
   const OVERDUE_OPTIONS = [
   { value: "OVERDUE_ANY", label: "All Overdue Works" },
   { value: "0-1", label: "< 1 Year Overdue" },
