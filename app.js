@@ -114,10 +114,12 @@ const MULTI_WRAPPER_IDS = {
 const STATUS_OPTIONS = ["CP", "CF", "P", "TBS", "TP", "ETS", "OTH", "CBW"];
 
 const OVERDUE_OPTIONS = [
+  const OVERDUE_OPTIONS = [
   { value: "OVERDUE_ANY", label: "All Overdue Works" },
   { value: "0-1", label: "< 1 Year Overdue" },
   { value: "1-2", label: "1 – 2 Years Overdue" },
   { value: "2-3", label: "2 – 3 Years Overdue" },
+  { value: "3+",  label: "3 years and above" },
   { value: "3-5", label: "3 – 5 Years Overdue" },
   { value: "5+",  label: "> 5 Years Overdue" }
 ];
@@ -673,6 +675,7 @@ function getFilteredWorks() {
           if (rng === "0-1" && yrs < 1) matchedAny = true;
           if (rng === "1-2" && yrs >= 1 && yrs < 2) matchedAny = true;
           if (rng === "2-3" && yrs >= 2 && yrs < 3) matchedAny = true;
+          if (rng === "3+"  && yrs >= 3) matchedAny = true;
           if (rng === "3-5" && yrs >= 3 && yrs < 5) matchedAny = true;
           if (rng === "5+"  && yrs >= 5) matchedAny = true;
         }
