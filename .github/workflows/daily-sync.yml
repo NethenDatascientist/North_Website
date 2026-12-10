@@ -1,0 +1,45 @@
+name: North Zone Live & Daily Sync
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Daily 9:00 AM IST (03:30 UTC) backup sync
+    - cron: '30 3 * * *'
+
+concurrency:
+  group: north-zone-live-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-sheet-to-firebase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger Google Apps Script Sync to Firebase
+        env:
+          SYNC_URL: ${{ secrets.APPS_SCRIPT_SYNC_URL }}
+        run: |
+          if [ -z "$SYNC_URL" ]; then
+            echo "Error: APPS_SCRIPT_SYNC_URL secret is not set."
+            exit 1
+          fi
+
+          echo "Calling Apps Script sync endpoint..."
+          RESPONSE=$(curl -sS -L --max-time 120 -w "\nHTTP_STATUS:%{http_code}" "${SYNC_URL}?t=$(date +%s)")
+          HTTP_STATUS=$(echo "$RESPONSE" | tail -n1 | sed 's/HTTP_STATUS://')
+          BODY=$(echo "$RESPONSE" | sed '$d')
+
+          echo "HTTP Status: $HTTP_STATUS"
+          echo "Response: $BODY"
+
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "Sync failed with HTTP $HTTP_STATUS"
+            exit 1
+          fi
+
+          if ! echo "$BODY" | grep -q '"ok"[[:space:]]*:[[:space:]]*true'; then
+            echo "Apps Script did not return ok:true"
+            exit 1
+          fi
+
+          echo "North Zone Firebase sync succeeded!"
