@@ -423,7 +423,11 @@ function applyLoadedData(data) {
     });
     WORK_NAMES = null;
   }
-
+  if (data.updatedAt) {
+    CURRENT_UPDATED_AT = data.updatedAt;
+    DISMISSED_UPDATED_AT = null;
+    hideLiveUpdatePill();
+  }
   GRANTS = data.grants || {};
   const updated = data.updatedAt ? new Date(data.updatedAt).toLocaleString("en-IN") : "Live";
   if (el("syncTime")) {
@@ -1984,5 +1988,55 @@ el("btnNextPage")?.addEventListener("click", () => {
   renderDashboard();
 });
 
+// ================= LIVE UPDATE WATCHER (28-BYTE TIMESTAMP POLL) =================
+let CURRENT_UPDATED_AT = null;
+let DISMISSED_UPDATED_AT = null;
+let LIVE_WATCHER_STARTED = false;
+
+function showLiveUpdatePill(newTs) {
+  const pill = el("liveUpdatePill");
+  if (!pill || DISMISSED_UPDATED_AT === newTs) return;
+  const tsText = new Date(newTs).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  const msgEl = el("liveUpdateMsg");
+  if (msgEl) msgEl.textContent = `ಹೊಸ ದತ್ತಾಂಶ ಲಭ್ಯವಿದೆ (${tsText})`;
+  pill.dataset.pendingTs = newTs;
+  pill.classList.remove("hidden");
+}
+
+function hideLiveUpdatePill() {
+  el("liveUpdatePill")?.classList.add("hidden");
+}
+
+function startLiveSyncWatcher() {
+  if (LIVE_WATCHER_STARTED) return;
+  LIVE_WATCHER_STARTED = true;
+
+  const pollUrlBase = `${FIREBASE_DB_URL.replace(/\/$/, "")}/north_zone/updatedAt.json`;
+
+  setInterval(async () => {
+    if (document.visibilityState !== "visible" || !CURRENT_UPDATED_AT) return;
+    try {
+      const res = await fetch(`${pollUrlBase}?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const remoteTs = await res.json();
+      if (remoteTs && remoteTs !== CURRENT_UPDATED_AT) {
+        showLiveUpdatePill(remoteTs);
+      }
+    } catch (e) {}
+  }, 30000);
+}
+
+el("btnApplyLiveUpdate")?.addEventListener("click", () => {
+  hideLiveUpdatePill();
+  loadData(true);
+});
+
+el("btnDismissLiveUpdate")?.addEventListener("click", () => {
+  const pill = el("liveUpdatePill");
+  if (pill?.dataset.pendingTs) DISMISSED_UPDATED_AT = pill.dataset.pendingTs;
+  hideLiveUpdatePill();
+});
+
 // Start
 loadData(false);
+startLiveSyncWatcher();
