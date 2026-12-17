@@ -2075,10 +2075,26 @@ function getIstDateParts(date = new Date()) {
   };
 }
 
+function formatSnapshotCaptured(isoStr) {
+  if (!isoStr) return "";
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return "";
+  const datePart = d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
+  const timePart = d.toLocaleTimeString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true
+  }).toLowerCase();
+  return `${datePart}, ${timePart}`;
+}
+
 function mountHistoryUi() {
   if (el("historyBar")) return;
   const table = el("abstractTable");
   if (!table || !table.parentElement) return;
+
+  const parent = table.parentElement.parentElement;
 
   const bar = document.createElement("div");
   bar.id = "historyBar";
@@ -2093,10 +2109,19 @@ function mountHistoryUi() {
     <button type="button" id="btnRestartSaving" class="btn-restart-saving" title="Clear old snapshots and save fresh snapshot">
       &#128274; Restart Saving
     </button>
-    <span id="historyStatusBadge" class="history-status-badge hidden"></span>
   `;
 
-  table.parentElement.parentElement.insertBefore(bar, table.parentElement);
+  const banner = document.createElement("div");
+  banner.id = "archiveBanner";
+  banner.className = "archive-warning-banner hidden no-print";
+  banner.setAttribute("role", "status");
+  banner.innerHTML = `
+    <div class="archive-banner-text" id="archiveBannerText"></div>
+    <button type="button" id="btnReturnLive" class="btn-return-live">&#8592; Return to Live Data</button>
+  `;
+
+  parent.insertBefore(bar, table.parentElement);
+  parent.insertBefore(banner, table.parentElement);
 
   el("historyDateSelect")?.addEventListener("change", e => {
     switchHistoryDate(e.target.value);
@@ -2105,12 +2130,17 @@ function mountHistoryUi() {
   el("btnRestartSaving")?.addEventListener("click", () => {
     restartArchiveSaving();
   });
+
+  el("btnReturnLive")?.addEventListener("click", () => {
+    switchHistoryDate("LIVE");
+  });
 }
 
 function syncHistoryDropdownUI() {
   const sel = el("historyDateSelect");
   const bar = el("historyBar");
-  const badge = el("historyStatusBadge");
+  const banner = el("archiveBanner");
+  const bannerText = el("archiveBannerText");
   if (!sel) return;
 
   const keys = Object.keys(HISTORY_INDEX || {}).sort().reverse();
@@ -2127,13 +2157,17 @@ function syncHistoryDropdownUI() {
 
   const isSnap = sel.value !== "LIVE";
   bar?.classList.toggle("viewing-snapshot", isSnap);
-  if (badge) {
+
+  if (banner && bannerText) {
     if (isSnap) {
-      const lbl = HISTORY_INDEX[sel.value]?.label || sel.value;
-      badge.textContent = `Viewing Saved Snapshot: ${lbl}`;
-      badge.classList.remove("hidden");
+      const item = HISTORY_INDEX[sel.value] || {};
+      const lbl = item.label || sel.value.split("-").reverse().join("/");
+      const captured = formatSnapshotCaptured(item.savedAt);
+      const capturedPart = captured ? ` • Captured: ${captured}` : "";
+      bannerText.innerHTML = `&#128230; Viewing Archived Abstract: <span class="archive-banner-date">${lbl} (Saved snapshot)</span>${capturedPart} (Live data is untouched)`;
+      banner.classList.remove("hidden");
     } else {
-      badge.classList.add("hidden");
+      banner.classList.add("hidden");
     }
   }
 }
