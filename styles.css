@@ -1095,7 +1095,7 @@ html, body {
 }
 
 .pill-btn-close:hover { color: #ffffff; }
-/* ================= PAST DATE ABSTRACT (HISTORY BAR) ================= */
+/* ================= PAST DATE ABSTRACT (HISTORY BAR & ARCHIVE BANNER) ================= */
 .history-bar {
   display: flex;
   align-items: center;
@@ -1111,10 +1111,11 @@ html, body {
   align-items: center;
   gap: 10px;
   background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 999px;
-  padding: 4px 12px 4px 14px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 5px 12px 5px 14px;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .history-picker-pill label {
@@ -1122,6 +1123,8 @@ html, body {
   font-weight: 700;
   color: #1e293b;
   white-space: nowrap;
+  padding-right: 10px;
+  border-right: 1px solid #cbd5e1;
 }
 
 .history-picker-pill select {
@@ -1130,24 +1133,31 @@ html, body {
   background: transparent;
   font-family: inherit;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 700;
   color: #0f172a;
   cursor: pointer;
-  padding: 3px 6px 3px 2px;
+  padding: 3px 6px 3px 0;
   min-width: 195px;
 }
 
+/* Highlighted orange pill when viewing a past snapshot */
 .history-bar.viewing-snapshot .history-picker-pill {
-  border-color: #2563eb;
-  background: #eff6ff;
+  border-color: #d97706;
+  background: #fffbeb;
+  box-shadow: 0 1px 4px rgba(217, 119, 6, 0.18);
+}
+
+.history-bar.viewing-snapshot .history-picker-pill label {
+  color: #9a3412;
+  border-right-color: #f59e0b;
 }
 
 .btn-restart-saving {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px;
-  border-radius: 999px;
+  padding: 7px 14px;
+  border-radius: 10px;
   border: 1.5px solid #fca5a5;
   background: #fff5f5;
   color: #b91c1c;
@@ -1168,17 +1178,66 @@ html, body {
   cursor: wait;
 }
 
-.history-status-badge {
-  font-size: 12px;
-  font-weight: 600;
-  color: #1d4ed8;
-  background: #dbeafe;
-  padding: 4px 10px;
-  border-radius: 999px;
+/* Full-width Amber Warning Banner for Archived Snapshots */
+.archive-warning-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 10px 14px;
+  padding: 10px 16px;
+  background: linear-gradient(90deg, #fef3c7 0%, #fffbeb 100%);
+  border: 1px solid #f59e0b;
+  border-left: 5px solid #b45309;
+  border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(180, 83, 9, 0.08);
 }
 
-.history-status-badge.hidden {
+.archive-warning-banner.hidden {
   display: none;
+}
+
+.archive-banner-text {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #78350f;
+}
+
+.archive-banner-date {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: #7c2d12;
+}
+
+.btn-return-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border: none;
+  border-radius: 999px;
+  background: #b45309;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 4px rgba(120, 53, 15, 0.22);
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.btn-return-live:hover {
+  background: #92400e;
+}
+
+.btn-return-live:active {
+  transform: scale(0.98);
 }
 @media print {
   @page { size: A3 landscape; margin: 5mm; }
