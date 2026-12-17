@@ -4,6 +4,10 @@ const APPS_SCRIPT_SYNC_URL = "https://script.google.com/macros/s/AKfycbxXFNVK7F_
 const FIREBASE_PATH        = "/north_zone.json";
 const NAMES_PATH           = "/north_zone_names.json";
 const CACHE_KEY            = "mi_north_zone_cache_v3";
+const HISTORY_BASE_PATH         = "/north_zone_history_v1";
+const ARCHIVE_RESTART_PASSWORD  = "north"; // <-- Set your Restart Saving password here
+const NIGHTLY_SNAPSHOT_HOUR_IST = 21;
+const NIGHTLY_SNAPSHOT_MIN_IST  = 30;
 
 // Compact array indices (16-field format from Code.gs)
 const IX = {
@@ -388,7 +392,12 @@ function syncStickyLeftOffsets() {
 }
 
 // ================= DATA NORMALIZATION & FETCH =================
-function applyLoadedData(data) {
+function applyLoadedData(data, options = {}) {
+  const isSnapshot = Boolean(options.isSnapshot);
+  if (!isSnapshot) {
+    LIVE_DATA_RAW = data;
+  }
+
   const rawWorks = Array.isArray(data.works) ? data.works : [];
   WORK_INDEX_MAP = new WeakMap();
 
@@ -423,15 +432,19 @@ function applyLoadedData(data) {
     });
     WORK_NAMES = null;
   }
-  if (data.updatedAt) {
+
+  if (!isSnapshot && data.updatedAt) {
     CURRENT_UPDATED_AT = data.updatedAt;
     DISMISSED_UPDATED_AT = null;
     hideLiveUpdatePill();
   }
+
   GRANTS = data.grants || {};
   const updated = data.updatedAt ? new Date(data.updatedAt).toLocaleString("en-IN") : "Live";
   if (el("syncTime")) {
-    el("syncTime").textContent = `Synced: ${updated} (${fmtInt(ALL_WORKS.length)} works)`;
+    el("syncTime").textContent = isSnapshot
+      ? `Snapshot: ${options.label || ACTIVE_HISTORY_KEY} (${fmtInt(ALL_WORKS.length)} works)`
+      : `Synced: ${updated} (${fmtInt(ALL_WORKS.length)} works)`;
   }
 
   populateBaseDropdowns();
@@ -443,6 +456,8 @@ async function loadData(forceSpinner = false) {
   if (forceSpinner) {
     localStorage.removeItem(CACHE_KEY);
     WORK_NAMES = null;
+    ACTIVE_HISTORY_KEY = "LIVE";
+    syncHistoryDropdownUI();
     if (el("syncTime")) el("syncTime").textContent = "Refreshing...";
     el("loadingOverlay")?.classList.remove("hidden");
   } else {
@@ -792,6 +807,10 @@ function updateFilterHighlights() {
   }
 
   if (OVERDUE_TOGGLE) activeTags.unshift("Overdue Works");
+  if (ACTIVE_HISTORY_KEY !== "LIVE") {
+    const snapLbl = HISTORY_INDEX[ACTIVE_HISTORY_KEY]?.label || ACTIVE_HISTORY_KEY;
+    activeTags.unshift(`Past Date: ${snapLbl}`);
+  }
   const label = activeTags.length ? activeTags.join(" • ") : "All Works";
   if (el("currentlyShowing")) el("currentlyShowing").textContent = label;
   if (el("printSubtitle")) {
@@ -1849,7 +1868,7 @@ el("btnExcel")?.addEventListener("click", () => {
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, modeLabel.slice(0, 31));
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = ACTIVE_HISTORY_KEY !== "LIVE" ? ACTIVE_HISTORY_KEY : new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `North_Zone_${modeLabel}_${stamp}.xlsx`);
 });
 
@@ -2037,6 +2056,240 @@ el("btnDismissLiveUpdate")?.addEventListener("click", () => {
   hideLiveUpdatePill();
 });
 
+// ================= PAST DATE ABSTRACT (HISTORY ENGINE) =================
+let LIVE_DATA_RAW = null;
+let ACTIVE_HISTORY_KEY = "LIVE";
+let HISTORY_INDEX = {};
+const HISTORY_CACHE = new Map();
+
+function getIstDateParts(date = new Date()) {
+  const ist = new Date(date.getTime() + 5.5 * 60 * 60 * 1000);
+  const yyyy = ist.getUTCFullYear();
+  const mm = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(ist.getUTCDate()).padStart(2, "0");
+  return {
+    dateKey: `${yyyy}-${mm}-${dd}`,
+    label: `${dd}/${mm}/${yyyy}`,
+    hour: ist.getUTCHours(),
+    minute: ist.getUTCMinutes()
+  };
+}
+
+function mountHistoryUi() {
+  if (el("historyBar")) return;
+  const table = el("abstractTable");
+  if (!table || !table.parentElement) return;
+
+  const bar = document.createElement("div");
+  bar.id = "historyBar";
+  bar.className = "history-bar no-print";
+  bar.innerHTML = `
+    <div class="history-picker-pill">
+      <label for="historyDateSelect">Past Date Abstract</label>
+      <select id="historyDateSelect">
+        <option value="LIVE">Live (Current Data)</option>
+      </select>
+    </div>
+    <button type="button" id="btnRestartSaving" class="btn-restart-saving" title="Clear old snapshots and save fresh snapshot">
+      &#128274; Restart Saving
+    </button>
+    <span id="historyStatusBadge" class="history-status-badge hidden"></span>
+  `;
+
+  table.parentElement.parentElement.insertBefore(bar, table.parentElement);
+
+  el("historyDateSelect")?.addEventListener("change", e => {
+    switchHistoryDate(e.target.value);
+  });
+
+  el("btnRestartSaving")?.addEventListener("click", () => {
+    restartArchiveSaving();
+  });
+}
+
+function syncHistoryDropdownUI() {
+  const sel = el("historyDateSelect");
+  const bar = el("historyBar");
+  const badge = el("historyStatusBadge");
+  if (!sel) return;
+
+  const keys = Object.keys(HISTORY_INDEX || {}).sort().reverse();
+  sel.innerHTML = `<option value="LIVE">Live (Current Data)</option>` +
+    keys.map(k => {
+      const item = HISTORY_INDEX[k] || {};
+      const lbl = item.label || k.split("-").reverse().join("/");
+      return `<option value="${k}">${lbl} (Saved snapshot)</option>`;
+    }).join("");
+
+  sel.value = (ACTIVE_HISTORY_KEY !== "LIVE" && HISTORY_INDEX[ACTIVE_HISTORY_KEY])
+    ? ACTIVE_HISTORY_KEY
+    : "LIVE";
+
+  const isSnap = sel.value !== "LIVE";
+  bar?.classList.toggle("viewing-snapshot", isSnap);
+  if (badge) {
+    if (isSnap) {
+      const lbl = HISTORY_INDEX[sel.value]?.label || sel.value;
+      badge.textContent = `Viewing Saved Snapshot: ${lbl}`;
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+  }
+}
+
+async function loadHistoryIndex() {
+  try {
+    const url = `${FIREBASE_DB_URL.replace(/\/$/, "")}${HISTORY_BASE_PATH}/index.json?t=${Date.now()}`;
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    HISTORY_INDEX = (data && typeof data === "object") ? data : {};
+    syncHistoryDropdownUI();
+    await maybeAutoSaveNightlySnapshot();
+  } catch (e) {
+    console.warn("History index load skipped:", e);
+  }
+}
+
+async function saveSnapshotToFirebase(liveData) {
+  if (!liveData || !Array.isArray(liveData.works) || !liveData.works.length) {
+    throw new Error("Live data is not loaded yet.");
+  }
+  const { dateKey, label } = getIstDateParts(new Date());
+  const savedAt = new Date().toISOString();
+  const base = `${FIREBASE_DB_URL.replace(/\/$/, "")}${HISTORY_BASE_PATH}`;
+
+  const snapshotPayload = {
+    dateKey,
+    label,
+    savedAt,
+    updatedAt: liveData.updatedAt || savedAt,
+    grants: liveData.grants || {},
+    works: liveData.works
+  };
+
+  const snapRes = await fetch(`${base}/snapshots/${dateKey}.json`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(snapshotPayload)
+  });
+  if (!snapRes.ok) throw new Error(`Snapshot save failed (HTTP ${snapRes.status})`);
+
+  const idxEntry = {
+    dateKey,
+    label,
+    savedAt,
+    worksCount: liveData.works.length
+  };
+  const idxRes = await fetch(`${base}/index/${dateKey}.json`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(idxEntry)
+  });
+  if (!idxRes.ok) throw new Error(`History index update failed (HTTP ${idxRes.status})`);
+
+  HISTORY_INDEX[dateKey] = idxEntry;
+  HISTORY_CACHE.set(dateKey, snapshotPayload);
+  syncHistoryDropdownUI();
+  return idxEntry;
+}
+
+// Browser fallback: if opened after 9:30 PM IST and today's snapshot isn't saved yet
+async function maybeAutoSaveNightlySnapshot() {
+  if (!LIVE_DATA_RAW) return;
+  const { dateKey, hour, minute } = getIstDateParts(new Date());
+  const pastCutoff = hour > NIGHTLY_SNAPSHOT_HOUR_IST ||
+    (hour === NIGHTLY_SNAPSHOT_HOUR_IST && minute >= NIGHTLY_SNAPSHOT_MIN_IST);
+  if (!pastCutoff || HISTORY_INDEX[dateKey]) return;
+
+  try {
+    await saveSnapshotToFirebase(LIVE_DATA_RAW);
+  } catch (e) {
+    console.warn("Auto-snapshot fallback skipped:", e);
+  }
+}
+
+async function switchHistoryDate(dateKey) {
+  if (dateKey === "LIVE") {
+    ACTIVE_HISTORY_KEY = "LIVE";
+    syncHistoryDropdownUI();
+    if (LIVE_DATA_RAW) {
+      applyLoadedData(LIVE_DATA_RAW, { isSnapshot: false });
+    } else {
+      loadData(true);
+    }
+    return;
+  }
+
+  el("loadingOverlay")?.classList.remove("hidden");
+  try {
+    let snapData = HISTORY_CACHE.get(dateKey);
+    if (!snapData) {
+      const url = `${FIREBASE_DB_URL.replace(/\/$/, "")}${HISTORY_BASE_PATH}/snapshots/${dateKey}.json?t=${Date.now()}`;
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      snapData = await res.json();
+      if (!snapData || !Array.isArray(snapData.works)) {
+        throw new Error("Snapshot data not found.");
+      }
+      HISTORY_CACHE.set(dateKey, snapData);
+    }
+
+    ACTIVE_HISTORY_KEY = dateKey;
+    const label = HISTORY_INDEX[dateKey]?.label || snapData.label || dateKey;
+    syncHistoryDropdownUI();
+    applyLoadedData(snapData, { isSnapshot: true, label });
+  } catch (err) {
+    console.error("Snapshot load error:", err);
+    alert("Could not load snapshot: " + err.message);
+    ACTIVE_HISTORY_KEY = "LIVE";
+    syncHistoryDropdownUI();
+  } finally {
+    el("loadingOverlay")?.classList.add("hidden");
+  }
+}
+
+async function restartArchiveSaving() {
+  const pwd = prompt("Enter admin password to clear old snapshots and restart saving:");
+  if (pwd === null) return;
+  if (pwd !== ARCHIVE_RESTART_PASSWORD) {
+    alert("Incorrect password.");
+    return;
+  }
+
+  const ok = confirm("Clear all previous saved snapshots and save a fresh snapshot for today?");
+  if (!ok) return;
+
+  const btn = el("btnRestartSaving");
+  if (btn) btn.disabled = true;
+
+  try {
+    const base = `${FIREBASE_DB_URL.replace(/\/$/, "")}${HISTORY_BASE_PATH}.json`;
+    const delRes = await fetch(base, { method: "DELETE" });
+    if (!delRes.ok) throw new Error(`Failed clearing history (HTTP ${delRes.status})`);
+
+    HISTORY_INDEX = {};
+    HISTORY_CACHE.clear();
+    ACTIVE_HISTORY_KEY = "LIVE";
+
+    if (LIVE_DATA_RAW) {
+      const saved = await saveSnapshotToFirebase(LIVE_DATA_RAW);
+      applyLoadedData(LIVE_DATA_RAW, { isSnapshot: false });
+      alert(`History reset! Fresh snapshot saved for ${saved.label}.`);
+    } else {
+      syncHistoryDropdownUI();
+      alert("History cleared. Next snapshot will save automatically at 9:30 PM IST.");
+    }
+  } catch (err) {
+    console.error("Restart saving error:", err);
+    alert("Restart Saving failed: " + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 // Start
-loadData(false);
+mountHistoryUi();
+loadData(false).then(() => loadHistoryIndex());
 startLiveSyncWatcher();
