@@ -1,0 +1,91 @@
+name: North Zone Nightly Snapshot (9:30 PM IST)
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 16:00 UTC = 9:30 PM IST every day
+    - cron: '0 16 * * *'
+
+concurrency:
+  group: north-zone-nightly-snapshot
+  cancel-in-progress: false
+
+jobs:
+  save-nightly-snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 1. Refresh Live Data from Google Sheet
+        env:
+          SYNC_URL: ${{ secrets.APPS_SCRIPT_SYNC_URL }}
+        run: |
+          if [ -z "$SYNC_URL" ]; then
+            echo "Warning: APPS_SCRIPT_SYNC_URL not set; snapshotting existing Firebase live data."
+            exit 0
+          fi
+          echo "Syncing latest sheet data before taking 9:30 PM snapshot..."
+          curl -fsSL --max-time 120 "${SYNC_URL}?t=$(date +%s)" > /dev/null
+          echo "Live sync completed."
+
+      - name: 2. Save 9:30 PM IST Snapshot to Firebase History
+        run: |
+          node -e '
+            (async () => {
+              const DB = "https://mi-north-zone-abstract-default-rtdb.asia-southeast1.firebasedatabase.app";
+              const HISTORY_BASE = "/north_zone_history_v1";
+
+              // Compute IST date (UTC + 5:30)
+              const now = new Date();
+              const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+              const yyyy = ist.getUTCFullYear();
+              const mm = String(ist.getUTCMonth() + 1).padStart(2, "0");
+              const dd = String(ist.getUTCDate()).padStart(2, "0");
+              const dateKey = `${yyyy}-${mm}-${dd}`;
+              const label = `${dd}/${mm}/${yyyy}`;
+
+              // 1. Read live data from Firebase
+              const liveRes = await fetch(`${DB}/north_zone.json?t=${Date.now()}`);
+              if (!liveRes.ok) throw new Error(`Failed reading live data: HTTP ${liveRes.status}`);
+              const live = await liveRes.json();
+              if (!live || !Array.isArray(live.works) || !live.works.length) {
+                throw new Error("Live data is empty; aborting snapshot.");
+              }
+
+              const savedAt = now.toISOString();
+              const snapshotPayload = {
+                dateKey,
+                label,
+                savedAt,
+                updatedAt: live.updatedAt || savedAt,
+                grants: live.grants || {},
+                works: live.works
+              };
+
+              // 2. Write full snapshot
+              const snapRes = await fetch(`${DB}${HISTORY_BASE}/snapshots/${dateKey}.json`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(snapshotPayload)
+              });
+              if (!snapRes.ok) throw new Error(`Failed saving snapshot: HTTP ${snapRes.status}`);
+
+              // 3. Write lightweight dropdown index entry
+              const idxPayload = {
+                dateKey,
+                label,
+                savedAt,
+                worksCount: live.works.length
+              };
+              const idxRes = await fetch(`${DB}${HISTORY_BASE}/index/${dateKey}.json`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(idxPayload)
+              });
+              if (!idxRes.ok) throw new Error(`Failed saving history index: HTTP ${idxRes.status}`);
+
+              console.log(`Saved North Zone snapshot for ${label} (${live.works.length} works).`);
+            })().catch(err => {
+              console.error(err);
+              process.exit(1);
+            });
+          '
