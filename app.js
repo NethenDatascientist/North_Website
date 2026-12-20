@@ -2771,7 +2771,7 @@ startLiveSyncWatcher();
           statusEl.textContent = "Apps Script URL is not configured in app.js.";
           return;
         }
-
+        
         sendBtn.disabled = true;
         sendBtn.textContent = "Sending...";
         statusEl.className = "email-status-msg hidden";
@@ -2795,11 +2795,10 @@ startLiveSyncWatcher();
             tableHtml: buildEmailTableHtml()
           };
 
-          const res = await fetch(endpoint, {
+          const res = await fetch("/api/share-email", {
             method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify(payload),
-            redirect: "follow"
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
           });
 
           const data = await res.json();
