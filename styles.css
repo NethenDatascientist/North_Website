@@ -264,7 +264,18 @@ html, body {
   border-color: rgba(255, 255, 255, 0.28);
 }
 .btn-outline-light:hover { background: rgba(255, 255, 255, 0.18); }
+.btn-converter {
+  background: rgba(201, 154, 59, 0.18);
+  color: #fde68a;
+  border-color: rgba(243, 214, 139, 0.65);
+  text-decoration: none;
+}
 
+.btn-converter:hover {
+  background: #c99a3b;
+  color: #0b192f;
+  border-color: #f3d68b;
+}
 /* Filters Grid */
 .filters-grid {
   padding: 10px 12px 12px;
