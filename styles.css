@@ -1613,3 +1613,39 @@ html, body {
   .topbar { padding: 10px 12px; }
   .modal-controls input { min-width: 170px; }
 }
+/* Attachment Format Selector Pills in Share Email Modal */
+.email-format-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.email-format-opt {
+  flex: 1;
+  min-width: 115px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.email-format-opt:has(input:checked) {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+  color: #1e3a8a;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+}
+
+.email-format-opt input {
+  margin: 0;
+  accent-color: #1d4ed8;
+}
