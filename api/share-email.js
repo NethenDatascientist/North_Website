@@ -7,7 +7,7 @@ export default async function handler(req, res) {
     process.env.APPS_SCRIPT_SYNC_URL ||
     "PASTE_YOUR_WEB_APP_URL_HERE";
 
-  if (!endpoint || endpoint.includes("PASTE_YOUR_WEB_APP_URL_HERE")) {
+  if (!endpoint || endpoint.includes("https://script.google.com/macros/s/AKfycbydNVatPaHUOpDIHVD20smA9SOQY3HIFnUTCsHZKFliaXhGKmJkzhTtexslPhlrTUee/exec")) {
     return res.status(500).json({
       ok: false,
       error: "Apps Script URL is missing in api/share-email.js."
