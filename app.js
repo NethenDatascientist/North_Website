@@ -3104,3 +3104,134 @@ startLiveSyncWatcher();
     enhanceAbstractTable();
   }, 150);
 })();
+// ================= EXECUTIVE KPI SUMMARY STRIP =================
+(function initExecutiveKpiStrip() {
+  function mountKpiStrip() {
+    if (document.getElementById("execKpiStrip")) return document.getElementById("execKpiStrip");
+    const historyBar = document.getElementById("historyBar");
+    if (!historyBar || !historyBar.parentElement) return null;
+
+    const strip = document.createElement("div");
+    strip.id = "execKpiStrip";
+    strip.className = "exec-kpi-strip no-print";
+    strip.innerHTML = `
+      <div class="exec-kpi-card" style="--kpi-accent:#1d4ed8;">
+        <div class="exec-kpi-label"><span>Total Works</span><span class="exec-kpi-pill" id="kpiCompPct">0% Comp.</span></div>
+        <div class="exec-kpi-value" id="kpiTotalWorks">—</div>
+        <div class="exec-kpi-sub" id="kpiWorksSplit">Spillover &amp; Fresh</div>
+      </div>
+      <div class="exec-kpi-card" style="--kpi-accent:#0f766e;">
+        <div class="exec-kpi-label"><span>Revised / Est. Cost</span></div>
+        <div class="exec-kpi-value"><span id="kpiRevCost">—</span><span class="exec-kpi-unit">Lakhs</span></div>
+        <div class="exec-kpi-sub" id="kpiOrigEst">Orig. Est: —</div>
+      </div>
+      <div class="exec-kpi-card" style="--kpi-accent:#b45309;">
+        <div class="exec-kpi-label"><span>2026-27 Grant</span></div>
+        <div class="exec-kpi-value"><span id="kpiGrant">—</span><span class="exec-kpi-unit">Lakhs</span></div>
+        <div class="exec-kpi-sub" id="kpiGrantSub">Allocated across active HOAs</div>
+      </div>
+      <div class="exec-kpi-card" style="--kpi-accent:#15803d;">
+        <div class="exec-kpi-label"><span>Total Expenditure</span><span class="exec-kpi-pill good" id="kpiExpPct">0%</span></div>
+        <div class="exec-kpi-value"><span id="kpiTotExp">—</span><span class="exec-kpi-unit">Lakhs</span></div>
+        <div class="exec-kpi-sub" id="kpiExpSplit">2026-27 Exp: —</div>
+      </div>
+      <div class="exec-kpi-card" style="--kpi-accent:#b91c1c;">
+        <div class="exec-kpi-label"><span>Pending Bills</span><span class="exec-kpi-pill danger" id="kpiOverdueCnt">0 Overdue</span></div>
+        <div class="exec-kpi-value"><span id="kpiPendBill">—</span><span class="exec-kpi-unit">Lakhs</span></div>
+        <div class="exec-kpi-sub" id="kpiBalCost">Balance to Complete: —</div>
+      </div>
+    `;
+    historyBar.parentElement.insertBefore(strip, historyBar);
+    return strip;
+  }
+
+  function formatCroreHint(lakhs) {
+    const cr = Number(lakhs || 0) / 100;
+    return cr >= 1 ? `₹${cr.toFixed(2)} Cr` : `${Number(lakhs || 0).toFixed(2)} L`;
+  }
+
+  function updateExecutiveKpiStrip() {
+    const strip = mountKpiStrip();
+    if (!strip || typeof getFilteredWorks !== "function") return;
+
+    let works = getFilteredWorks();
+    if (typeof VIEW_MODE !== "undefined" && VIEW_MODE === "scptsp" && typeof classifyScpTsp === "function") {
+      works = works.filter(w => classifyScpTsp(w[IX.LEKKA]) !== null);
+    }
+
+    const today = new Date();
+    let sCnt = 0, fCnt = 0, compCnt = 0, overdueCnt = 0;
+    let est = 0, rev = 0, mar26 = 0, exp2627 = 0, pendBill = 0, grant = 0;
+    const countedGrantKeys = new Set();
+
+    for (let i = 0; i < works.length; i++) {
+      const w = works[i];
+      if (w[IX.SF] === "F") fCnt++; else sCnt++;
+
+      const st = w[IX.STATUS];
+      if (st === "CP" || st === "CF") compCnt++;
+      if (typeof isWorkOverdue === "function" && isWorkOverdue(w, today)) overdueCnt++;
+
+      est += Number(w[IX.EST] || 0);
+      rev += Number(w[IX.REV] || 0);
+      mar26 += Number(w[IX.MAR26] || 0);
+      exp2627 += Number(w[IX.EXP2627] || 0);
+      pendBill += Number(w[IX.PEND_BILL] || 0);
+
+      if (typeof getGrantMeta === "function") {
+        const div = w[IX.DIV];
+        const gm = getGrantMeta(div, w[IX.LEKKA]);
+        const uniq = `${div}__${gm.key}`;
+        if (!countedGrantKeys.has(uniq)) {
+          countedGrantKeys.add(uniq);
+          grant += gm.value;
+        }
+      }
+    }
+
+    const totCnt = works.length;
+    const totExp = mar26 + exp2627;
+    const bal = rev - totExp;
+    const compPct = totCnt > 0 ? ((compCnt / totCnt) * 100).toFixed(1) : "0.0";
+    const expPct = rev > 0 ? ((totExp / rev) * 100).toFixed(1) : "0.0";
+
+    const setText = (id, val) => {
+      const node = document.getElementById(id);
+      if (node) node.textContent = val;
+    };
+
+    setText("kpiTotalWorks", fmtInt(totCnt));
+    setText("kpiCompPct", `${compPct}% Comp.`);
+    setText("kpiWorksSplit", `Ongoing (S): ${fmtInt(sCnt)} • Fresh (F): ${fmtInt(fCnt)}`);
+
+    setText("kpiRevCost", Number(rev.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    setText("kpiOrigEst", `Orig. Est: ${formatCroreHint(est)} (${fmt(est)} L)`);
+
+    setText("kpiGrant", Number(grant.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    setText("kpiGrantSub", `${formatCroreHint(grant)} • ${countedGrantKeys.size} Div-HOA heads`);
+
+    setText("kpiTotExp", Number(totExp.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    setText("kpiExpPct", `${expPct}% of Rev.`);
+    setText("kpiExpSplit", `2026-27: ${fmt(exp2627)} L • Till Mar'26: ${fmt(mar26)} L`);
+
+    setText("kpiPendBill", Number(pendBill.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    setText("kpiOverdueCnt", `${fmtInt(overdueCnt)} Overdue`);
+    setText("kpiBalCost", `Balance: ${formatCroreHint(bal)}`);
+  }
+
+  let kpiRaf = null;
+  function scheduleKpiUpdate() {
+    if (kpiRaf) cancelAnimationFrame(kpiRaf);
+    kpiRaf = requestAnimationFrame(updateExecutiveKpiStrip);
+  }
+
+  setTimeout(() => {
+    mountKpiStrip();
+    updateExecutiveKpiStrip();
+    const tbody = document.getElementById("abstractBody");
+    if (tbody) {
+      const obs = new MutationObserver(scheduleKpiUpdate);
+      obs.observe(tbody, { childList: true });
+    }
+  }, 220);
+})();
