@@ -3104,7 +3104,7 @@ startLiveSyncWatcher();
     enhanceAbstractTable();
   }, 150);
 })();
-// ================= EXECUTIVE KPI SUMMARY STRIP =================
+// ================= EXECUTIVE KPI SUMMARY STRIP (KANNADA - COMPACT) =================
 (function initExecutiveKpiStrip() {
   function mountKpiStrip() {
     if (document.getElementById("execKpiStrip")) return document.getElementById("execKpiStrip");
@@ -3116,38 +3116,38 @@ startLiveSyncWatcher();
     strip.className = "exec-kpi-strip no-print";
     strip.innerHTML = `
       <div class="exec-kpi-card" style="--kpi-accent:#1d4ed8;">
-        <div class="exec-kpi-label"><span>Total Works</span><span class="exec-kpi-pill" id="kpiCompPct">0% Comp.</span></div>
+        <div class="exec-kpi-label"><span>ಒಟ್ಟು ಕಾಮಗಾರಿಗಳು</span><span class="exec-kpi-pill" id="kpiCompPct">0% ಪೂರ್ಣ</span></div>
         <div class="exec-kpi-value" id="kpiTotalWorks">—</div>
-        <div class="exec-kpi-sub" id="kpiWorksSplit">Spillover &amp; Fresh</div>
+        <div class="exec-kpi-sub" id="kpiWorksSplit">ಮುಂದುವರೆದ ಮತ್ತು ಹೊಸ</div>
       </div>
       <div class="exec-kpi-card" style="--kpi-accent:#0f766e;">
-        <div class="exec-kpi-label"><span>Revised / Est. Cost</span></div>
-        <div class="exec-kpi-value"><span id="kpiRevCost">—</span><span class="exec-kpi-unit">Lakhs</span></div>
-        <div class="exec-kpi-sub" id="kpiOrigEst">Orig. Est: —</div>
+        <div class="exec-kpi-label"><span>ಪರಿಷ್ಕೃತ ಅಂದಾಜು ಮೊತ್ತ</span></div>
+        <div class="exec-kpi-value"><span id="kpiRevCost">—</span><span class="exec-kpi-unit">ಲಕ್ಷ</span></div>
+        <div class="exec-kpi-sub" id="kpiOrigEst">ಮೂಲ ಅಂದಾಜು: —</div>
       </div>
       <div class="exec-kpi-card" style="--kpi-accent:#b45309;">
-        <div class="exec-kpi-label"><span>2026-27 Grant</span></div>
-        <div class="exec-kpi-value"><span id="kpiGrant">—</span><span class="exec-kpi-unit">Lakhs</span></div>
-        <div class="exec-kpi-sub" id="kpiGrantSub">Allocated across active HOAs</div>
+        <div class="exec-kpi-label"><span>2026-27 ಅನುದಾನ</span></div>
+        <div class="exec-kpi-value"><span id="kpiGrant">—</span><span class="exec-kpi-unit">ಲಕ್ಷ</span></div>
+        <div class="exec-kpi-sub" id="kpiGrantSub">ಹಂಚಿಕೆಯಾದ ಅನುದಾನ</div>
       </div>
       <div class="exec-kpi-card" style="--kpi-accent:#15803d;">
-        <div class="exec-kpi-label"><span>Total Expenditure</span><span class="exec-kpi-pill good" id="kpiExpPct">0%</span></div>
-        <div class="exec-kpi-value"><span id="kpiTotExp">—</span><span class="exec-kpi-unit">Lakhs</span></div>
-        <div class="exec-kpi-sub" id="kpiExpSplit">2026-27 Exp: —</div>
+        <div class="exec-kpi-label"><span>ಒಟ್ಟಾರೆ ವೆಚ್ಚ</span><span class="exec-kpi-pill good" id="kpiExpPct">0%</span></div>
+        <div class="exec-kpi-value"><span id="kpiTotExp">—</span><span class="exec-kpi-unit">ಲಕ್ಷ</span></div>
+        <div class="exec-kpi-sub" id="kpiExpSplit">2026-27 ವೆಚ್ಚ: —</div>
       </div>
       <div class="exec-kpi-card" style="--kpi-accent:#b91c1c;">
-        <div class="exec-kpi-label"><span>Pending Bills</span><span class="exec-kpi-pill danger" id="kpiOverdueCnt">0 Overdue</span></div>
-        <div class="exec-kpi-value"><span id="kpiPendBill">—</span><span class="exec-kpi-unit">Lakhs</span></div>
-        <div class="exec-kpi-sub" id="kpiBalCost">Balance to Complete: —</div>
+        <div class="exec-kpi-label"><span>ಬಾಕಿ ಬಿಲ್ ಮೊತ್ತ</span><span class="exec-kpi-pill danger" id="kpiOverdueCnt">0 ಅವಧಿ ಮೀರಿದ</span></div>
+        <div class="exec-kpi-value"><span id="kpiPendBill">—</span><span class="exec-kpi-unit">ಲಕ್ಷ</span></div>
+        <div class="exec-kpi-sub" id="kpiBalCost">ಬಾಕಿ ಮೊತ್ತ: —</div>
       </div>
     `;
     historyBar.parentElement.insertBefore(strip, historyBar);
     return strip;
   }
 
-  function formatCroreHint(lakhs) {
+  function formatCroreHintKn(lakhs) {
     const cr = Number(lakhs || 0) / 100;
-    return cr >= 1 ? `₹${cr.toFixed(2)} Cr` : `${Number(lakhs || 0).toFixed(2)} L`;
+    return cr >= 1 ? `₹${cr.toFixed(2)} ಕೋಟಿ` : `₹${Number(lakhs || 0).toFixed(2)} ಲಕ್ಷ`;
   }
 
   function updateExecutiveKpiStrip() {
@@ -3201,22 +3201,22 @@ startLiveSyncWatcher();
     };
 
     setText("kpiTotalWorks", fmtInt(totCnt));
-    setText("kpiCompPct", `${compPct}% Comp.`);
-    setText("kpiWorksSplit", `Ongoing (S): ${fmtInt(sCnt)} • Fresh (F): ${fmtInt(fCnt)}`);
+    setText("kpiCompPct", `${compPct}% ಪೂರ್ಣ`);
+    setText("kpiWorksSplit", `ಮುಂದುವರೆದ: ${fmtInt(sCnt)} • ಹೊಸ: ${fmtInt(fCnt)}`);
 
     setText("kpiRevCost", Number(rev.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    setText("kpiOrigEst", `Orig. Est: ${formatCroreHint(est)} (${fmt(est)} L)`);
+    setText("kpiOrigEst", `ಮೂಲ ಅಂದಾಜು: ${formatCroreHintKn(est)}`);
 
     setText("kpiGrant", Number(grant.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    setText("kpiGrantSub", `${formatCroreHint(grant)} • ${countedGrantKeys.size} Div-HOA heads`);
+    setText("kpiGrantSub", `${formatCroreHintKn(grant)} • ${countedGrantKeys.size} ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆಗಳು`);
 
     setText("kpiTotExp", Number(totExp.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    setText("kpiExpPct", `${expPct}% of Rev.`);
-    setText("kpiExpSplit", `2026-27: ${fmt(exp2627)} L • Till Mar'26: ${fmt(mar26)} L`);
+    setText("kpiExpPct", `${expPct}% ವೆಚ್ಚ`);
+    setText("kpiExpSplit", `2026-27: ${fmt(exp2627)} • ಮಾ'26: ${fmt(mar26)}`);
 
     setText("kpiPendBill", Number(pendBill.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    setText("kpiOverdueCnt", `${fmtInt(overdueCnt)} Overdue`);
-    setText("kpiBalCost", `Balance: ${formatCroreHint(bal)}`);
+    setText("kpiOverdueCnt", `${fmtInt(overdueCnt)} ಅವಧಿ ಮೀರಿದ`);
+    setText("kpiBalCost", `ಬಾಕಿ ಮೊತ್ತ: ${formatCroreHintKn(bal)}`);
   }
 
   let kpiRaf = null;
