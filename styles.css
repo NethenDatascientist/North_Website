@@ -1991,57 +1991,85 @@ html, body {
     background: #8f8878;
   }
 }
-/* ================= AMOUNT UNIT CONVERTER PILL (THOUSANDS / LAKHS / CRORES) ================= */
+/* ================= AMOUNT UNIT CONVERTER PILL (SLEEK EXECUTIVE DESIGN) ================= */
 .amount-unit-picker {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 0;
   margin-left: auto;
-  padding: 4px 6px 4px 11px;
-  background: #ffffff;
-  border: 1px solid #d5d0c4;
-  border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(15, 29, 52, 0.05);
+  height: 36px;
+  padding: 3px;
+  background: #f5f2eb;
+  border: 1px solid #d9d3c5;
+  border-radius: 999px;
+  box-shadow: inset 0 1px 2px rgba(15, 29, 52, 0.06), 0 1px 2px rgba(255, 255, 255, 0.8);
   font-family: 'Noto Sans Kannada', 'Tunga', inherit;
 }
 
 .amount-unit-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 11px;
+  margin-right: 4px;
   font-size: 11.5px;
   font-weight: 700;
   color: #475569;
+  letter-spacing: 0.2px;
   white-space: nowrap;
+  border-right: 1px solid #d5cfc2;
+  line-height: 1;
+}
+
+.amount-unit-label::before {
+  content: "₹";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #e9e3d5;
+  color: #0c1f3d;
+  font-size: 10.5px;
+  font-weight: 800;
 }
 
 .amount-unit-pills {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  background: #f1eee7;
-  padding: 2px;
-  border-radius: 8px;
+  gap: 2px;
+  background: transparent;
+  padding: 0;
 }
 
 .unit-pill-btn {
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
-  color: #334155;
+  color: #475569;
   font-family: inherit;
   font-size: 11.5px;
   font-weight: 700;
-  padding: 5px 10px;
-  border-radius: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  line-height: 1.2;
+  transition: all 0.18s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .unit-pill-btn:hover:not(.active) {
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.85);
   color: #0c1f3d;
 }
 
 .unit-pill-btn.active {
-  background: linear-gradient(135deg, #0c1f3d 0%, #1c3f70 100%);
+  background: linear-gradient(135deg, #0c1f3d 0%, #1b3b6f 100%);
   color: #ffffff;
-  box-shadow: 0 1px 4px rgba(12, 31, 61, 0.25);
+  border-color: #0c1f3d;
+  box-shadow: 0 2px 6px rgba(12, 31, 61, 0.28), inset 0 -1.5px 0 #c99a3b;
+}
+
+.unit-pill-btn:active {
+  transform: scale(0.97);
 }
