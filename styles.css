@@ -1991,3 +1991,57 @@ html, body {
     background: #8f8878;
   }
 }
+/* ================= AMOUNT UNIT CONVERTER PILL (THOUSANDS / LAKHS / CRORES) ================= */
+.amount-unit-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 4px 6px 4px 11px;
+  background: #ffffff;
+  border: 1px solid #d5d0c4;
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgba(15, 29, 52, 0.05);
+  font-family: 'Noto Sans Kannada', 'Tunga', inherit;
+}
+
+.amount-unit-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.amount-unit-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: #f1eee7;
+  padding: 2px;
+  border-radius: 8px;
+}
+
+.unit-pill-btn {
+  border: none;
+  background: transparent;
+  color: #334155;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.unit-pill-btn:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.75);
+  color: #0c1f3d;
+}
+
+.unit-pill-btn.active {
+  background: linear-gradient(135deg, #0c1f3d 0%, #1c3f70 100%);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(12, 31, 61, 0.25);
+}
