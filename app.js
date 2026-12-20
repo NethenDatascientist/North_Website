@@ -2976,9 +2976,10 @@ startLiveSyncWatcher();
         const subjInput = document.getElementById("emailSubjectInput");
         if (subjInput) subjInput.value = `North Zone Abstract - ${tabName} (${snapTag})`;
 
-        const savedFrom = localStorage.getItem("mi_north_last_sender_email") || "";
+        const DEFAULT_SENDER_EMAIL = "ceminorthzone@gmail.com";
+        const savedFrom = localStorage.getItem("mi_north_last_sender_email") || DEFAULT_SENDER_EMAIL;
         const fromInput = document.getElementById("emailFromInput");
-        if (fromInput && !fromInput.value && savedFrom) fromInput.value = savedFrom;
+        if (fromInput && !fromInput.value) fromInput.value = savedFrom;
 
         const statusEl = document.getElementById("emailStatusMsg");
         if (statusEl) {
