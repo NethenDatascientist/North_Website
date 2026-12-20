@@ -2327,3 +2327,519 @@ async function restartArchiveSaving() {
 mountHistoryUi();
 loadData(false).then(() => loadHistoryIndex());
 startLiveSyncWatcher();
+// ================= ENHANCEMENTS: EMAIL SHARE, HIDE FILTERS, MOVABLE COLS, UNITS & PROGRESS STATUS =================
+(function initNorthDashboardEnhancements() {
+  const COL_ORDER_STORAGE_KEY = "mi_north_col_orders_v1";
+  let savedColOrders = {};
+  try {
+    savedColOrders = JSON.parse(localStorage.getItem(COL_ORDER_STORAGE_KEY) || "{}") || {};
+  } catch (e) {
+    savedColOrders = {};
+  }
+
+  let tableObserver = null;
+  let dragFromIdx = null;
+  let filtersHidden = false;
+
+  // --- Helpers ---
+  function getActiveTabKey() {
+    const activeTab = document.querySelector(".tab-btn.active, .view-tab.active, button.active");
+    return activeTab ? activeTab.textContent.trim() : "default";
+  }
+
+  function getCleanHeaderText(th) {
+    const clone = th.cloneNode(true);
+    clone.querySelectorAll("button, .col-unit-sub, .col-drag-grip").forEach(n => n.remove());
+    return clone.textContent.replace(/\s+/g, " ").trim();
+  }
+
+  function isProgressStatusHeader(text) {
+    return /CP\s*\/\s*CF\s*\/\s*P/i.test(text);
+  }
+
+  function isAmountColumnHeader(text) {
+    if (!text) return false;
+    const t = text.toLowerCase();
+    // Exclude count, date, status, or index columns
+    if (/ಸಂಖ್ಯೆ|ದಿನಾಂಕ|ಕ್ರ\.?ಸಂ|count|status|progress|date|sl\.?\s*no|cp\s*\/\s*cf/i.test(text)) {
+      return false;
+    }
+    return /ಮೊತ್ತ|ಅನುದಾನ|ವೆಚ್ಚ|ಬಿಲ್|ಅಂದಾಜು|amount|grant|expenditure|exp\.|budget|cost|bill|estimate|lakhs/i.test(t);
+  }
+
+  function replaceHeaderLabelPreservingButtons(th, newLabel, tooltipText) {
+    const preservedButtons = Array.from(th.querySelectorAll("button"));
+    th.innerHTML = "";
+    preservedButtons.forEach(btn => th.appendChild(btn));
+    const span = document.createElement("span");
+    span.className = "col-label-text";
+    span.textContent = newLabel;
+    th.appendChild(span);
+    if (tooltipText) th.title = tooltipText;
+  }
+
+  function formatAmountCell(td) {
+    if (!td || td.dataset.lFormatted === "1") return;
+
+    // Walk text nodes so we preserve any nested spans/sub-labels like (Combined SCP)
+    const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT, null);
+    let node;
+    let formatted = false;
+    while ((node = walker.nextNode())) {
+      const raw = node.nodeValue || "";
+      const trimmed = raw.trim();
+      if (!trimmed || /\bL\b/i.test(trimmed)) continue;
+
+      const match = raw.match(/^(\s*)(-?[\d,]+(?:\.\d+)?)(\s*(?:\(.*\))?\s*)$/);
+      if (match) {
+        node.nodeValue = `${match[1]}${match[2]} L${match[3]}`;
+        formatted = true;
+        break;
+      }
+    }
+
+    if (formatted) {
+      td.dataset.lFormatted = "1";
+    }
+  }
+
+  function moveCell(row, fromIdx, toIdx) {
+    if (!row || fromIdx === toIdx) return;
+    const cells = row.cells;
+    if (fromIdx < 0 || toIdx < 0 || fromIdx >= cells.length || toIdx >= cells.length) return;
+    const moving = cells[fromIdx];
+    const target = cells[toIdx];
+    if (fromIdx < toIdx) {
+      row.insertBefore(moving, target.nextSibling);
+    } else {
+      row.insertBefore(moving, target);
+    }
+  }
+
+  function reorderRowByIndexList(row, order) {
+    const origCells = Array.from(row.cells);
+    if (origCells.length !== order.length) return;
+    order.forEach(origIdx => {
+      if (origCells[origIdx]) row.appendChild(origCells[origIdx]);
+    });
+  }
+
+  function updateResetColsVisibility(tabKey, colCount) {
+    const btn = document.getElementById("btnResetCols");
+    if (!btn) return;
+    const ord = savedColOrders[tabKey];
+    const isCustom = Array.isArray(ord) && ord.length === colCount && ord.some((v, i) => v !== i);
+    btn.classList.toggle("hidden", !isCustom);
+  }
+
+  // --- Core Table Enhancer ---
+  function enhanceAbstractTable() {
+    const table = document.getElementById("abstractTable");
+    if (!table || !table.tHead || !table.tHead.rows.length) return;
+
+    if (tableObserver) tableObserver.disconnect();
+
+    try {
+      const headerRow = table.tHead.rows[0];
+      const headers = Array.from(headerRow.cells);
+      const colCount = headers.length;
+      if (!colCount) return;
+
+      const tabKey = getActiveTabKey();
+
+      // Tag original column indexes before applying saved order
+      headers.forEach((th, idx) => {
+        if (th.dataset.origIdx === undefined) {
+          th.dataset.origIdx = String(idx);
+        }
+      });
+
+      // 1. Rename CP/CF/P/TBS/TP/ETS -> Progress Status & mark Amount columns
+      const amountOrigIdxSet = new Set();
+      headers.forEach(th => {
+        const cleanText = getCleanHeaderText(th);
+
+        if (isProgressStatusHeader(cleanText)) {
+          replaceHeaderLabelPreservingButtons(th, "Progress Status", "CP / CF / P / TBS / TP / ETS");
+        } else if (isAmountColumnHeader(cleanText)) {
+          amountOrigIdxSet.add(Number(th.dataset.origIdx));
+          if (!th.querySelector(".col-unit-sub") && !/ರೂ\.\s*ಲಕ್ಷಗಳಲ್ಲಿ/.test(th.textContent)) {
+            const unitEl = document.createElement("span");
+            unitEl.className = "col-unit-sub";
+            unitEl.textContent = "(ರೂ.ಲಕ್ಷಗಳಲ್ಲಿ)";
+            th.appendChild(unitEl);
+          }
+        }
+
+        // Add subtle drag grip once
+        if (!th.querySelector(".col-drag-grip")) {
+          const grip = document.createElement("span");
+          grip.className = "col-drag-grip no-print";
+          grip.textContent = "⋮⋮";
+          grip.title = "Drag to move column";
+          const firstBtn = th.querySelector("button");
+          if (firstBtn && firstBtn.nextSibling) {
+            th.insertBefore(grip, firstBtn.nextSibling);
+          } else {
+            th.insertBefore(grip, th.firstChild);
+          }
+        }
+
+        // Enable drag-and-drop
+        th.setAttribute("draggable", "true");
+        if (th.dataset.dragWired !== "1") {
+          th.dataset.dragWired = "1";
+
+          th.addEventListener("dragstart", e => {
+            if (e.target && e.target.closest && e.target.closest("button")) {
+              e.preventDefault();
+              return;
+            }
+            dragFromIdx = Array.from(headerRow.cells).indexOf(th);
+            th.classList.add("col-dragging");
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", String(dragFromIdx));
+            }
+          });
+
+          th.addEventListener("dragover", e => {
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+            th.classList.add("col-drag-over");
+          });
+
+          th.addEventListener("dragleave", () => {
+            th.classList.remove("col-drag-over");
+          });
+
+          th.addEventListener("drop", e => {
+            e.preventDefault();
+            th.classList.remove("col-drag-over");
+            const toIdx = Array.from(headerRow.cells).indexOf(th);
+            if (dragFromIdx === null || dragFromIdx === toIdx || toIdx < 0) return;
+
+            if (tableObserver) tableObserver.disconnect();
+            try {
+              const curOrder = Array.from(headerRow.cells).map(c => Number(c.dataset.origIdx));
+              const [moved] = curOrder.splice(dragFromIdx, 1);
+              curOrder.splice(toIdx, 0, moved);
+
+              moveCell(headerRow, dragFromIdx, toIdx);
+
+              Array.from(table.tBodies).forEach(tb => {
+                Array.from(tb.rows).forEach(tr => {
+                  if (tr.cells.length === colCount) moveCell(tr, dragFromIdx, toIdx);
+                });
+              });
+              if (table.tFoot) {
+                Array.from(table.tFoot.rows).forEach(tr => {
+                  if (tr.cells.length === colCount) moveCell(tr, dragFromIdx, toIdx);
+                });
+              }
+
+              const activeKey = getActiveTabKey();
+              savedColOrders[activeKey] = curOrder;
+              try {
+                localStorage.setItem(COL_ORDER_STORAGE_KEY, JSON.stringify(savedColOrders));
+              } catch (err) {}
+              updateResetColsVisibility(activeKey, colCount);
+            } finally {
+              reconnectObserver(table);
+            }
+          });
+
+          th.addEventListener("dragend", () => {
+            dragFromIdx = null;
+            Array.from(headerRow.cells).forEach(c => {
+              c.classList.remove("col-dragging", "col-drag-over");
+            });
+          });
+        }
+      });
+
+      // 2. Re-apply saved column order for this tab if freshly rendered
+      const savedOrder = savedColOrders[tabKey];
+      const currentOrder = Array.from(headerRow.cells).map(c => Number(c.dataset.origIdx));
+      const needsReorder = Array.isArray(savedOrder) &&
+        savedOrder.length === colCount &&
+        savedOrder.some((v, i) => currentOrder[i] !== v) &&
+        currentOrder.every((v, i) => v === i);
+
+      if (needsReorder) {
+        reorderRowByIndexList(headerRow, savedOrder);
+        Array.from(table.tBodies).forEach(tb => {
+          Array.from(tb.rows).forEach(tr => {
+            if (tr.cells.length === colCount) reorderRowByIndexList(tr, savedOrder);
+          });
+        });
+        if (table.tFoot) {
+          Array.from(table.tFoot.rows).forEach(tr => {
+            if (tr.cells.length === colCount) reorderRowByIndexList(tr, savedOrder);
+          });
+        }
+      }
+
+      // 3. Append "L" to numeric values in all Amount columns
+      const visualAmountIndices = new Set();
+      Array.from(headerRow.cells).forEach((th, visualIdx) => {
+        if (amountOrigIdxSet.has(Number(th.dataset.origIdx))) {
+          visualAmountIndices.add(visualIdx);
+        }
+      });
+
+      const formatRowCells = tr => {
+        if (tr.cells.length !== colCount) return;
+        visualAmountIndices.forEach(idx => formatAmountCell(tr.cells[idx]));
+      };
+
+      Array.from(table.tBodies).forEach(tb => Array.from(tb.rows).forEach(formatRowCells));
+      if (table.tFoot) Array.from(table.tFoot.rows).forEach(formatRowCells);
+
+      updateResetColsVisibility(tabKey, colCount);
+    } finally {
+      reconnectObserver(table);
+    }
+  }
+
+  function reconnectObserver(table) {
+    if (!tableObserver) {
+      tableObserver = new MutationObserver(() => {
+        enhanceAbstractTable();
+      });
+    }
+    tableObserver.observe(table, { childList: true, subtree: true });
+  }
+
+  // --- Hide Filters Toggle ---
+  function findFilterPanel() {
+    const known = document.querySelector("#filterPanel, #filtersSection, .filters-grid, .filter-bar, .filters-container, .filter-controls");
+    if (known) return known;
+    // Fallback: locate the container wrapping the filter dropdowns (excluding historyDateSelect)
+    const selects = Array.from(document.querySelectorAll("select"))
+      .filter(s => s.id !== "historyDateSelect");
+    if (selects.length < 2) return null;
+    let node = selects[0].parentElement;
+    while (node && node !== document.body) {
+      if (node.contains(selects[selects.length - 1])) return node;
+      node = node.parentElement;
+    }
+    return null;
+  }
+
+  function toggleFiltersBar() {
+    const panel = findFilterPanel();
+    if (!panel) return;
+    filtersHidden = !filtersHidden;
+    panel.classList.toggle("filters-collapsed-panel", filtersHidden);
+
+    const btn = document.getElementById("btnBarToggleFilters");
+    if (btn) {
+      btn.innerHTML = filtersHidden ? "&#9660; Show Filters" : "&#9650; Hide Filters";
+    }
+  }
+
+  // --- Build Clean HTML Table for Email ---
+  function buildEmailTableHtml() {
+    const table = document.getElementById("abstractTable");
+    if (!table) return "<p>No table data available.</p>";
+
+    const clone = table.cloneNode(true);
+    // Remove hidden columns, close buttons, and drag grips
+    clone.querySelectorAll("button, .col-drag-grip").forEach(n => n.remove());
+    clone.querySelectorAll("th, td").forEach(cell => {
+      if (cell.style && cell.style.display === "none") {
+        cell.remove();
+        return;
+      }
+      cell.removeAttribute("draggable");
+      cell.style.border = "1px solid #cbd5e1";
+      cell.style.padding = "6px 8px";
+      cell.style.fontSize = "12px";
+      if (cell.tagName === "TH") {
+        cell.style.background = "#e2e8f0";
+        cell.style.color = "#0f172a";
+        cell.style.fontWeight = "700";
+        cell.style.textAlign = "center";
+      }
+    });
+    clone.style.borderCollapse = "collapse";
+    clone.style.width = "100%";
+    clone.style.fontFamily = "Arial, sans-serif";
+    return clone.outerHTML;
+  }
+
+  // --- Mount Toolbar Buttons & Email Modal ---
+  function mountToolbarControls() {
+    const bar = document.getElementById("historyBar");
+    if (!bar || document.getElementById("historyBarActions")) return;
+
+    const actions = document.createElement("div");
+    actions.id = "historyBarActions";
+    actions.className = "history-bar-actions";
+    actions.innerHTML = `
+      <button type="button" id="btnResetCols" class="btn-reset-cols hidden" title="Restore original column order">&#8634; Reset Columns</button>
+      <button type="button" id="btnBarToggleFilters" class="btn-bar-toggle">&#9650; Hide Filters</button>
+      <button type="button" id="btnShareEmail" class="btn-share-email">&#9993; Share as Email</button>
+    `;
+    bar.appendChild(actions);
+
+    document.getElementById("btnBarToggleFilters")?.addEventListener("click", toggleFiltersBar);
+
+    document.getElementById("btnResetCols")?.addEventListener("click", () => {
+      const tabKey = getActiveTabKey();
+      delete savedColOrders[tabKey];
+      try {
+        localStorage.setItem(COL_ORDER_STORAGE_KEY, JSON.stringify(savedColOrders));
+      } catch (e) {}
+      if (typeof renderDashboard === "function") {
+        renderDashboard();
+      } else {
+        location.reload();
+      }
+    });
+
+    // Email Modal
+    if (!document.getElementById("shareEmailModal")) {
+      const modal = document.createElement("div");
+      modal.id = "shareEmailModal";
+      modal.className = "email-modal-backdrop hidden no-print";
+      modal.innerHTML = `
+        <div class="email-modal-card" role="dialog" aria-modal="true" aria-labelledby="emailModalTitle">
+          <div class="email-modal-header">
+            <h3 id="emailModalTitle">&#9993; Share Abstract via Email</h3>
+            <button type="button" id="btnCloseEmailModal" class="email-modal-close" aria-label="Close">&times;</button>
+          </div>
+          <form id="shareEmailForm">
+            <div class="email-modal-body">
+              <div class="email-field">
+                <label for="emailFromInput">Your Email ID (Sender / Reply-To) *</label>
+                <input type="email" id="emailFromInput" placeholder="yourname@gmail.com" required />
+              </div>
+              <div class="email-field">
+                <label for="emailToInput">Send To Email ID (separate multiple with commas) *</label>
+                <input type="text" id="emailToInput" placeholder="recipient@gmail.com" required />
+              </div>
+              <div class="email-field">
+                <label for="emailSubjectInput">Subject</label>
+                <input type="text" id="emailSubjectInput" />
+              </div>
+              <div class="email-field">
+                <label for="emailNoteInput">Message (Optional)</label>
+                <textarea id="emailNoteInput" rows="2" placeholder="Optional note to include above the abstract table..."></textarea>
+              </div>
+              <label class="email-checkbox-row">
+                <input type="checkbox" id="emailCcSelf" />
+                <span>Send a copy (CC) to my email ID too</span>
+              </label>
+              <div id="emailStatusMsg" class="email-status-msg hidden"></div>
+            </div>
+            <div class="email-modal-footer">
+              <button type="button" id="btnCancelEmail" class="btn-email-cancel">Cancel</button>
+              <button type="submit" id="btnSendEmailSubmit" class="btn-email-send">Send Email</button>
+            </div>
+          </form>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      const closeModal = () => modal.classList.add("hidden");
+      document.getElementById("btnCloseEmailModal")?.addEventListener("click", closeModal);
+      document.getElementById("btnCancelEmail")?.addEventListener("click", closeModal);
+      modal.addEventListener("click", e => {
+        if (e.target === modal) closeModal();
+      });
+
+      document.getElementById("btnShareEmail")?.addEventListener("click", () => {
+        const tabName = getActiveTabKey();
+        const snapTag = (typeof ACTIVE_HISTORY_KEY !== "undefined" && ACTIVE_HISTORY_KEY !== "LIVE")
+          ? `Snapshot ${HISTORY_INDEX?.[ACTIVE_HISTORY_KEY]?.label || ACTIVE_HISTORY_KEY}`
+          : "Live Data";
+        const subjInput = document.getElementById("emailSubjectInput");
+        if (subjInput) subjInput.value = `North Zone Abstract - ${tabName} (${snapTag})`;
+
+        const savedFrom = localStorage.getItem("mi_north_last_sender_email") || "";
+        const fromInput = document.getElementById("emailFromInput");
+        if (fromInput && !fromInput.value && savedFrom) fromInput.value = savedFrom;
+
+        const statusEl = document.getElementById("emailStatusMsg");
+        if (statusEl) {
+          statusEl.className = "email-status-msg hidden";
+          statusEl.textContent = "";
+        }
+        modal.classList.remove("hidden");
+        fromInput?.focus();
+      });
+
+      document.getElementById("shareEmailForm")?.addEventListener("submit", async e => {
+        e.preventDefault();
+        const sendBtn = document.getElementById("btnSendEmailSubmit");
+        const statusEl = document.getElementById("emailStatusMsg");
+        const fromEmail = (document.getElementById("emailFromInput")?.value || "").trim();
+        const toEmail = (document.getElementById("emailToInput")?.value || "").trim();
+        const subject = (document.getElementById("emailSubjectInput")?.value || "").trim();
+        const note = (document.getElementById("emailNoteInput")?.value || "").trim();
+        const ccSelf = Boolean(document.getElementById("emailCcSelf")?.checked);
+
+        const endpoint = (typeof APPS_SCRIPT_SYNC_URL !== "undefined" && APPS_SCRIPT_SYNC_URL) ? APPS_SCRIPT_SYNC_URL : "";
+        if (!endpoint) {
+          statusEl.className = "email-status-msg err";
+          statusEl.textContent = "Apps Script URL is not configured in app.js.";
+          return;
+        }
+
+        sendBtn.disabled = true;
+        sendBtn.textContent = "Sending...";
+        statusEl.className = "email-status-msg hidden";
+
+        try {
+          localStorage.setItem("mi_north_last_sender_email", fromEmail);
+          const tabName = getActiveTabKey();
+          const snapStamp = (typeof ACTIVE_HISTORY_KEY !== "undefined" && ACTIVE_HISTORY_KEY !== "LIVE")
+            ? ACTIVE_HISTORY_KEY
+            : new Date().toISOString().slice(0, 10);
+
+          const payload = {
+            action: "shareEmail",
+            fromEmail,
+            toEmail,
+            subject,
+            note,
+            ccSelf,
+            filterSummary: `${tabName} | ${snapStamp}`,
+            fileName: `North_Zone_${tabName}_${snapStamp}`,
+            tableHtml: buildEmailTableHtml()
+          };
+
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(payload),
+            redirect: "follow"
+          });
+
+          const data = await res.json();
+          if (!data || !data.ok) {
+            throw new Error(data?.error || "Email could not be sent.");
+          }
+
+          statusEl.className = "email-status-msg ok";
+          statusEl.textContent = `Email sent successfully to ${toEmail}!`;
+          setTimeout(() => modal.classList.add("hidden"), 1800);
+        } catch (err) {
+          statusEl.className = "email-status-msg err";
+          statusEl.textContent = "Failed: " + (err.message || err);
+        } finally {
+          sendBtn.disabled = false;
+          sendBtn.textContent = "Send Email";
+        }
+      });
+    }
+  }
+
+  // Boot once DOM & historyBar are ready
+  setTimeout(() => {
+    mountToolbarControls();
+    enhanceAbstractTable();
+  }, 150);
+})();
