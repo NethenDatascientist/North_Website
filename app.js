@@ -2629,30 +2629,42 @@ startLiveSyncWatcher();
     if (!table) return "<p>No table data available.</p>";
 
     const clone = table.cloneNode(true);
-    // Remove hidden columns, close buttons, and drag grips
-    clone.querySelectorAll("button, .col-drag-grip").forEach(n => n.remove());
-    clone.querySelectorAll("th, td").forEach(cell => {
-      if (cell.style && cell.style.display === "none") {
-        cell.remove();
-        return;
-      }
-      cell.removeAttribute("draggable");
-      cell.style.border = "1px solid #cbd5e1";
-      cell.style.padding = "6px 8px";
-      cell.style.fontSize = "12px";
-      if (cell.tagName === "TH") {
-        cell.style.background = "#e2e8f0";
-        cell.style.color = "#0f172a";
-        cell.style.fontWeight = "700";
-        cell.style.textAlign = "center";
+    clone.querySelectorAll("button, .col-drag-grip, script, style").forEach(n => n.remove());
+
+    // Keep tbody rows manageable for email body size; full data goes in .xls attachment
+    const MAX_EMAIL_ROWS = 120;
+    let truncatedCount = 0;
+    clone.querySelectorAll("tbody").forEach(tb => {
+      const rows = Array.from(tb.rows);
+      if (rows.length > MAX_EMAIL_ROWS) {
+        rows.slice(MAX_EMAIL_ROWS).forEach(r => r.remove());
+        truncatedCount += rows.length - MAX_EMAIL_ROWS;
       }
     });
-    clone.style.borderCollapse = "collapse";
-    clone.style.width = "100%";
-    clone.style.fontFamily = "Arial, sans-serif";
-    return clone.outerHTML;
-  }
 
+    clone.querySelectorAll("*").forEach(node => {
+      Array.from(node.attributes || []).forEach(attr => {
+        if (attr.name !== "colspan" && attr.name !== "rowspan") {
+          node.removeAttribute(attr.name);
+        }
+      });
+    });
+
+    clone.querySelectorAll("th, td").forEach(cell => {
+      cell.setAttribute(
+        "style",
+        cell.tagName === "TH"
+          ? "border:1px solid #cbd5e1;padding:4px 6px;font-size:11px;background:#e2e8f0;color:#0f172a;font-weight:700;text-align:center;"
+          : "border:1px solid #cbd5e1;padding:4px 6px;font-size:11px;color:#0f172a;"
+      );
+    });
+
+    const note = truncatedCount > 0
+      ? `<p style="font-size:11px;color:#475569;margin:6px 0 0;">Showing first ${MAX_EMAIL_ROWS} rows in email body (${truncatedCount} more rows included in the attached .xls file).</p>`
+      : "";
+
+    return `<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:11px;">${clone.innerHTML}</table>${note}`;
+  }
   // --- Mount Toolbar Buttons & Email Modal ---
   function mountToolbarControls() {
     const bar = document.getElementById("historyBar");
