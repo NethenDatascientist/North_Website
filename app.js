@@ -2580,22 +2580,6 @@ startLiveSyncWatcher();
         }
       }
 
-      // 3. Append "L" to numeric values in all Amount columns
-      const visualAmountIndices = new Set();
-      Array.from(headerRow.cells).forEach((th, visualIdx) => {
-        if (amountOrigIdxSet.has(Number(th.dataset.origIdx))) {
-          visualAmountIndices.add(visualIdx);
-        }
-      });
-
-      const formatRowCells = tr => {
-        if (tr.cells.length !== colCount) return;
-        visualAmountIndices.forEach(idx => formatAmountCell(tr.cells[idx]));
-      };
-
-      Array.from(table.tBodies).forEach(tb => Array.from(tb.rows).forEach(formatRowCells));
-      if (table.tFoot) Array.from(table.tFoot.rows).forEach(formatRowCells);
-
       updateResetColsVisibility(tabKey, colCount);
     } finally {
       reconnectObserver(table);
