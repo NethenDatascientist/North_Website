@@ -5,14 +5,7 @@ export default async function handler(req, res) {
 
   const endpoint =
     process.env.APPS_SCRIPT_SYNC_URL ||
-    "PASTE_YOUR_WEB_APP_URL_HERE";
-
-  if (!endpoint || endpoint.includes("https://script.google.com/macros/s/AKfycbydNVatPaHUOpDIHVD20smA9SOQY3HIFnUTCsHZKFliaXhGKmJkzhTtexslPhlrTUee/exec")) {
-    return res.status(500).json({
-      ok: false,
-      error: "Apps Script URL is missing in api/share-email.js."
-    });
-  }
+    "https://script.google.com/macros/s/AKfycbydNVatPaHUOpDIHVD20smA9SOQY3HIFnUTCsHZKFliaXhGKmJkzhTtexslPhlrTUee/exec";
 
   try {
     const bodyText =
@@ -30,7 +23,6 @@ export default async function handler(req, res) {
     try {
       return res.status(200).json(JSON.parse(text));
     } catch {
-      // Extract readable error from Google's HTML page if Apps Script failed
       const plain = text
         .replace(/<style[\s\S]*?<\/style>/gi, " ")
         .replace(/<script[\s\S]*?<\/script>/gi, " ")
