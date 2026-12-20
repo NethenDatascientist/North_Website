@@ -2876,12 +2876,16 @@ startLiveSyncWatcher();
     actions.className = "history-bar-actions";
     actions.innerHTML = `
       <button type="button" id="btnResetCols" class="btn-reset-cols hidden" title="Restore original column order">&#8634; Reset Columns</button>
-      <button type="button" id="btnBarToggleFilters" class="btn-bar-toggle">&#9650; Hide Filters</button>
-      <button type="button" id="btnShareEmail" class="btn-share-email">&#9993; Share as Email</button>
+      <button type="button" id="btnShareEmail" class="btn-share-email" title="Email this report as formatted PDF or Excel">
+        <svg class="share-email-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+          <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+        </svg>
+        <span>Share as Email</span>
+        <span class="share-email-tag">PDF / Excel</span>
+      </button>
     `;
     bar.appendChild(actions);
-
-    document.getElementById("btnBarToggleFilters")?.addEventListener("click", toggleFiltersBar);
 
     document.getElementById("btnResetCols")?.addEventListener("click", () => {
       const tabKey = getActiveTabKey();
