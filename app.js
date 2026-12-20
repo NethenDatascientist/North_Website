@@ -1714,12 +1714,40 @@ el("workModal")?.addEventListener("click", e => {
 });
 
 // ================= EXCEL & PDF DOWNLOAD (COLOURED + MERGED + VISIBLE COLUMNS) =================
-el("btnExcel")?.addEventListener("click", () => {
-  if (!LAST_EXPORT_ROWS.length || !LAST_VISIBLE_COLS.length) return;
+function buildFormattedExcelWorkbook(customOrder = null) {
+  if (!LAST_EXPORT_ROWS.length || !LAST_VISIBLE_COLS.length) {
+    throw new Error("No table data available to export.");
+  }
+  if (typeof XLSX === "undefined") {
+    throw new Error("Excel export library (XLSX) is not loaded.");
+  }
 
-  const colCount = LAST_VISIBLE_COLS.length;
-  const visibleHeaders = LAST_VISIBLE_COLS.map(c => c.label);
-  const colNums = LAST_VISIBLE_COLS.map((_, i) => i + 1);
+  let cols = LAST_VISIBLE_COLS;
+  let rows = LAST_EXPORT_ROWS;
+
+  // Apply dragged column order if user reordered columns on the active tab
+  if (Array.isArray(customOrder) && customOrder.length === cols.length) {
+    cols = customOrder.map(i => LAST_VISIBLE_COLS[i]);
+    rows = LAST_EXPORT_ROWS.map((r, rIdx) =>
+      LAST_EXPORT_ROW_TYPES[rIdx] === "banner" ? r : customOrder.map(i => r[i])
+    );
+  }
+
+  const colCount = cols.length;
+  const amountColKeys = new Set([
+    "est", "sEst", "fEst", "totEst", "cont", "rev", "grant",
+    "mar26", "exp2627", "totExp", "pendBill", "bal"
+  ]);
+
+  const visibleHeaders = cols.map(c => {
+    if (/CP\s*\/\s*CF\s*\/\s*P/i.test(c.label)) return "Progress Status";
+    if (amountColKeys.has(c.key) && !/ರೂ\.\s*ಲಕ್ಷಗಳಲ್ಲಿ/.test(c.label)) {
+      return `${c.label}\n(ರೂ.ಲಕ್ಷಗಳಲ್ಲಿ)`;
+    }
+    return c.label;
+  });
+
+  const colNums = cols.map((_, i) => i + 1);
   const modeLabel = VIEW_MODE === "division" ? "Division_Wise"
     : VIEW_MODE === "jille" ? "Jille_Wise"
     : VIEW_MODE === "mathakshethra" ? "Mathakshethra_Wise"
@@ -1734,13 +1762,12 @@ el("btnExcel")?.addEventListener("click", () => {
   metaRow[0] = "View: " + modeLabel + " | Filter: " + (el("currentlyShowing")?.textContent || "All Works");
   metaRow[colCount - 1] = "(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)";
 
-  const sheetData = [titleRow, metaRow, visibleHeaders, colNums, ...LAST_EXPORT_ROWS];
+  const sheetData = [titleRow, metaRow, visibleHeaders, colNums, ...rows];
   const ws = XLSX.utils.aoa_to_sheet(sheetData);
 
-  // Merge title row + all Combined SCP/TSP grant merges & SCP-TSP banner rows
   const merges = [{ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }];
   const colIndexByKey = {};
-  LAST_VISIBLE_COLS.forEach((col, idx) => { colIndexByKey[col.key] = idx; });
+  cols.forEach((col, idx) => { colIndexByKey[col.key] = idx; });
 
   LAST_EXPORT_MERGES.forEach(m => {
     if (m.fullRow) {
@@ -1752,8 +1779,8 @@ el("btnExcel")?.addEventListener("click", () => {
   });
 
   ws["!merges"] = merges;
-  ws["!cols"] = LAST_VISIBLE_COLS.map(c => ({ wch: c.wch || 14 }));
-  ws["!rows"] = [{ hpt: 24 }, { hpt: 18 }, { hpt: 44 }, { hpt: 20 }];
+  ws["!cols"] = cols.map(c => ({ wch: c.wch || 14 }));
+  ws["!rows"] = [{ hpt: 24 }, { hpt: 18 }, { hpt: 48 }, { hpt: 20 }];
 
   const thinBorder = {
     top: { style: "thin", color: { rgb: "64748B" } },
@@ -1843,7 +1870,6 @@ el("btnExcel")?.addEventListener("click", () => {
           border: thinBorder
         };
       } else {
-        // White Data Row — Centered & Regular (Non-Bold)
         ws[addr].s = {
           fill: { fgColor: { rgb: "FFFFFF" } },
           font: { bold: false, sz: 10, color: { rgb: "000000" } },
@@ -1852,7 +1878,7 @@ el("btnExcel")?.addEventListener("click", () => {
         };
       }
 
-      const colKey = LAST_VISIBLE_COLS[c]?.key;
+      const colKey = cols[c]?.key;
       if (r >= 4 && !isGrand && !isBanner && !isGroupHead && !isCatSub && !isSub && !isDivSub && !isZoneSub &&
           (colKey === "overdueYrs" || colKey === "overdueDays")) {
         ws[addr].s.fill = { fgColor: { rgb: "FFF6D6" } };
@@ -1860,8 +1886,7 @@ el("btnExcel")?.addEventListener("click", () => {
       if (r >= 4 && !isGrand && !isBanner && (colKey === "workName" || colKey === "stage" || colKey === "contractor")) {
         ws[addr].s.alignment = { horizontal: "left", vertical: "center", wrapText: true };
       }
-      if (r >= 4 && typeof ws[addr].v === "number" &&
-          ["est", "sEst", "fEst", "totEst", "cont", "rev", "grant", "mar26", "exp2627", "totExp", "pendBill", "bal"].includes(colKey)) {
+      if (r >= 4 && typeof ws[addr].v === "number" && amountColKeys.has(colKey)) {
         ws[addr].z = "0.00";
       }
     }
@@ -1870,9 +1895,23 @@ el("btnExcel")?.addEventListener("click", () => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, modeLabel.slice(0, 31));
   const stamp = ACTIVE_HISTORY_KEY !== "LIVE" ? ACTIVE_HISTORY_KEY : new Date().toISOString().slice(0, 10);
-  XLSX.writeFile(wb, `North_Zone_${modeLabel}_${stamp}.xlsx`);
-});
+  return { wb, fileName: `North_Zone_${modeLabel}_${stamp}` };
+}
 
+el("btnExcel")?.addEventListener("click", () => {
+  if (!LAST_EXPORT_ROWS.length || !LAST_VISIBLE_COLS.length) return;
+  let customOrder = null;
+  try {
+    const activeTab = document.querySelector(".view-btn.active");
+    const tabKey = activeTab ? activeTab.textContent.trim() : VIEW_MODE;
+    const saved = JSON.parse(localStorage.getItem("mi_north_col_orders_v1") || "{}");
+    if (Array.isArray(saved[tabKey]) && saved[tabKey].length === LAST_VISIBLE_COLS.length) {
+      customOrder = saved[tabKey];
+    }
+  } catch (e) {}
+  const { wb, fileName } = buildFormattedExcelWorkbook(customOrder);
+  XLSX.writeFile(wb, `${fileName}.xlsx`);
+});
 el("btnPdf")?.addEventListener("click", () => window.print());
 
 // ================= EVENT WIRING =================
@@ -2865,11 +2904,28 @@ startLiveSyncWatcher();
       modal.innerHTML = `
         <div class="email-modal-card" role="dialog" aria-modal="true" aria-labelledby="emailModalTitle">
           <div class="email-modal-header">
-            <h3 id="emailModalTitle">&#9993; Share Abstract via Email (PDF)</h3>
+            <h3 id="emailModalTitle">&#9993; Share Abstract via Email</h3>
             <button type="button" id="btnCloseEmailModal" class="email-modal-close" aria-label="Close">&times;</button>
           </div>
           <form id="shareEmailForm">
             <div class="email-modal-body">
+              <div class="email-field">
+                <label>Attachment Format *</label>
+                <div class="email-format-group">
+                  <label class="email-format-opt">
+                    <input type="radio" name="emailAttachFormat" value="pdf" checked />
+                    <span>PDF (.pdf)</span>
+                  </label>
+                  <label class="email-format-opt">
+                    <input type="radio" name="emailAttachFormat" value="xlsx" />
+                    <span>Excel (.xlsx)</span>
+                  </label>
+                  <label class="email-format-opt">
+                    <input type="radio" name="emailAttachFormat" value="both" />
+                    <span>Both</span>
+                  </label>
+                </div>
+              </div>
               <div class="email-field">
                 <label for="emailFromInput">Your Email ID (Sender / Reply-To) *</label>
                 <input type="email" id="emailFromInput" placeholder="yourname@gmail.com" required />
@@ -2894,7 +2950,7 @@ startLiveSyncWatcher();
             </div>
             <div class="email-modal-footer">
               <button type="button" id="btnCancelEmail" class="btn-email-cancel">Cancel</button>
-              <button type="submit" id="btnSendEmailSubmit" class="btn-email-send">Send PDF Email</button>
+              <button type="submit" id="btnSendEmailSubmit" class="btn-email-send">Send Email</button>
             </div>
           </form>
         </div>
@@ -2938,9 +2994,10 @@ startLiveSyncWatcher();
         const subject = (document.getElementById("emailSubjectInput")?.value || "").trim();
         const note = (document.getElementById("emailNoteInput")?.value || "").trim();
         const ccSelf = Boolean(document.getElementById("emailCcSelf")?.checked);
+        const formatChoice = document.querySelector('input[name="emailAttachFormat"]:checked')?.value || "pdf";
 
         sendBtn.disabled = true;
-        sendBtn.textContent = "Preparing PDF...";
+        sendBtn.textContent = "Preparing...";
         statusEl.className = "email-status-msg hidden";
 
         try {
@@ -2953,11 +3010,29 @@ startLiveSyncWatcher();
             : "Live Data";
           const activeFilterText = el("currentlyShowing")?.textContent || "All Works";
 
-          const pdfBase64 = await buildEmailPdfBase64({
-            title: "ಸಣ್ಣ ನೀರಾವರಿ ಮತ್ತು ಅಂತರ್ಜಲ ಅಭಿವೃದ್ಧಿ ಇಲಾಖೆ — ಉತ್ತರ ವಲಯ, ವಿಜಯಪುರ (2026-27)",
-            subtitle: `View: ${tabName} • ${snapLabel} • Filter: ${activeFilterText}`,
-            onProgress: msg => { sendBtn.textContent = msg; }
-          });
+          let pdfBase64 = "";
+          let xlsxBase64 = "";
+
+          if (formatChoice === "xlsx" || formatChoice === "both") {
+            sendBtn.textContent = "Building Excel...";
+            const customOrder = (Array.isArray(savedColOrders[tabName]) && savedColOrders[tabName].length === LAST_VISIBLE_COLS.length)
+              ? savedColOrders[tabName]
+              : null;
+            const { wb } = buildFormattedExcelWorkbook(customOrder);
+            xlsxBase64 = XLSX.write(wb, { bookType: "xlsx", type: "base64" });
+          }
+
+          if (formatChoice === "pdf" || formatChoice === "both") {
+            pdfBase64 = await buildEmailPdfBase64({
+              title: "ಸಣ್ಣ ನೀರಾವರಿ ಮತ್ತು ಅಂತರ್ಜಲ ಅಭಿವೃದ್ಧಿ ಇಲಾಖೆ — ಉತ್ತರ ವಲಯ, ವಿಜಯಪುರ (2026-27)",
+              subtitle: `View: ${tabName} • ${snapLabel} • Filter: ${activeFilterText}`,
+              onProgress: msg => { sendBtn.textContent = msg; }
+            });
+          }
+
+          if ((pdfBase64.length + xlsxBase64.length) > 4200000) {
+            throw new Error("Combined PDF + Excel attachment is too large. Send Excel (.xlsx) alone or filter by Division.");
+          }
 
           sendBtn.textContent = "Sending Email...";
 
@@ -2970,7 +3045,8 @@ startLiveSyncWatcher();
             ccSelf,
             filterSummary: `${tabName} | ${snapLabel} | ${activeFilterText}`,
             fileName: `North_Zone_${tabName}_${snapStamp}`,
-            pdfBase64
+            pdfBase64,
+            xlsxBase64
           };
 
           const res = await fetch("/api/share-email", {
@@ -2984,20 +3060,20 @@ startLiveSyncWatcher();
             throw new Error(data?.error || "Email could not be sent.");
           }
 
+          const sentType = formatChoice === "both" ? "PDF & Excel" : (formatChoice === "xlsx" ? "Formatted Excel" : "Formatted PDF");
           statusEl.className = "email-status-msg ok";
-          statusEl.textContent = `Formatted PDF emailed successfully to ${toEmail}!`;
+          statusEl.textContent = `${sentType} emailed successfully to ${toEmail}!`;
           setTimeout(() => modal.classList.add("hidden"), 1800);
         } catch (err) {
           statusEl.className = "email-status-msg err";
           statusEl.textContent = "Failed: " + (err.message || err);
         } finally {
           sendBtn.disabled = false;
-          sendBtn.textContent = "Send PDF Email";
+          sendBtn.textContent = "Send Email";
         }
       });
     }
   }
-
   // Boot once DOM & historyBar are ready
   setTimeout(() => {
     mountToolbarControls();
