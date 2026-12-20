@@ -1883,35 +1883,51 @@ html, body {
     color: #b91c1c;
   }
 
-  /* Classic Official Abstract Table Theme (Exact Sky-Blue, Rose, Pure White & Crisp Borders) */
+  /* Classic Official Abstract Table Theme — True 1px Thin Borders (Sticky-Safe) */
   #abstractTable {
     font-variant-numeric: tabular-nums;
-    border-color: #64748b !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    border: none !important;
   }
 
+  #abstractTable th,
+  #abstractTable td {
+    border-top: 0 !important;
+    border-left: 0 !important;
+    border-right: 1px solid #b6c2cf !important;
+    border-bottom: 1px solid #b6c2cf !important;
+  }
+
+  /* Outer top & left edges only */
   #abstractTable thead tr:first-child th {
     background: #d6e6f5 !important;
     color: #000000 !important;
-    border: 1px solid #64748b !important;
     font-weight: 700 !important;
+    border-top: 1px solid #94a3b8 !important;
+    border-right-color: #94a3b8 !important;
+    border-bottom-color: #94a3b8 !important;
+  }
+
+  #abstractTable tr > *:first-child {
+    border-left: 1px solid #94a3b8 !important;
   }
 
   #abstractTable thead tr.num-row th {
     background: #f3d0db !important;
     color: #000000 !important;
-    border: 1px solid #64748b !important;
     font-weight: 700 !important;
+    border-right-color: #94a3b8 !important;
+    border-bottom-color: #94a3b8 !important;
   }
 
   #abstractTable tbody tr.data-row td {
     background-color: #ffffff;
     color: #000000;
-    border: 1px solid #8a9bb0 !important;
   }
 
   #abstractTable tbody tr.data-row td.merged-grant-cell {
     background-color: #ffffff !important;
-    border: 1px solid #8a9bb0 !important;
   }
 
   #abstractTable tbody tr.data-row:hover td {
@@ -1922,7 +1938,7 @@ html, body {
     background-color: #fde6d8 !important;
     color: #000000 !important;
     font-weight: 700 !important;
-    border: 1px solid #64748b !important;
+    border-bottom-color: #94a3b8 !important;
   }
 
   #abstractTable tbody tr.subtotal-row.zone-subtotal td {
@@ -1937,23 +1953,23 @@ html, body {
     background-color: #f1f5f9 !important;
     color: #000000 !important;
     font-weight: 700 !important;
-    border: 1px solid #64748b !important;
+    border-bottom-color: #94a3b8 !important;
   }
 
   #abstractTable tbody tr.scp-banner-row td {
     background-color: #e8eef6 !important;
     color: #0f172a !important;
     font-weight: 700 !important;
-    border: 1px solid #64748b !important;
+    border-bottom-color: #94a3b8 !important;
   }
 
   #abstractTable tfoot tr.grand-row td {
     background: #16325c !important;
     color: #ffffff !important;
     font-weight: 700 !important;
-    border: 1px solid #334155 !important;
+    border-right-color: #334155 !important;
+    border-bottom-color: #334155 !important;
   }
-
   /* Subtle Modern Scrollbars */
   ::-webkit-scrollbar {
     width: 9px;
