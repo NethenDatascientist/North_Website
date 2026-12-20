@@ -117,7 +117,7 @@ const MULTI_WRAPPER_IDS = {
 
 const STATUS_OPTIONS = ["CP", "CF", "P", "TBS", "TP", "ETS", "OTH", "CBW"];
 
-  const OVERDUE_OPTIONS = [
+const OVERDUE_OPTIONS = [
   { value: "OVERDUE_ANY", label: "All Overdue Works" },
   { value: "0-1", label: "< 1 Year Overdue" },
   { value: "1-2", label: "1 – 2 Years Overdue" },
@@ -180,6 +180,7 @@ function getOverdueMetrics(w, today) {
   const diffYears = (diffDays / 365.25).toFixed(1);
   return { days: diffDays, years: diffYears, daysNum: diffDays };
 }
+
 function isWorkOverdue(w, today) {
   const st = w[IX.STATUS];
   if (st === "CP" || st === "CF") return false;
@@ -2327,7 +2328,8 @@ async function restartArchiveSaving() {
 mountHistoryUi();
 loadData(false).then(() => loadHistoryIndex());
 startLiveSyncWatcher();
-// ================= ENHANCEMENTS: EMAIL SHARE, HIDE FILTERS, MOVABLE COLS, UNITS & PROGRESS STATUS =================
+
+// ================= ENHANCEMENTS: PDF EMAIL SHARE, HIDE FILTERS, MOVABLE COLS, UNITS & PROGRESS STATUS =================
 (function initNorthDashboardEnhancements() {
   const COL_ORDER_STORAGE_KEY = "mi_north_col_orders_v1";
   let savedColOrders = {};
@@ -2343,8 +2345,8 @@ startLiveSyncWatcher();
 
   // --- Helpers ---
   function getActiveTabKey() {
-    const activeTab = document.querySelector(".tab-btn.active, .view-tab.active, button.active");
-    return activeTab ? activeTab.textContent.trim() : "default";
+    const activeTab = document.querySelector(".view-btn.active, .tab-btn.active, .view-tab.active");
+    return activeTab ? activeTab.textContent.trim() : (typeof VIEW_MODE !== "undefined" ? VIEW_MODE : "default");
   }
 
   function getCleanHeaderText(th) {
@@ -2376,31 +2378,6 @@ startLiveSyncWatcher();
     span.textContent = newLabel;
     th.appendChild(span);
     if (tooltipText) th.title = tooltipText;
-  }
-
-  function formatAmountCell(td) {
-    if (!td || td.dataset.lFormatted === "1") return;
-
-    // Walk text nodes so we preserve any nested spans/sub-labels like (Combined SCP)
-    const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT, null);
-    let node;
-    let formatted = false;
-    while ((node = walker.nextNode())) {
-      const raw = node.nodeValue || "";
-      const trimmed = raw.trim();
-      if (!trimmed || /\bL\b/i.test(trimmed)) continue;
-
-      const match = raw.match(/^(\s*)(-?[\d,]+(?:\.\d+)?)(\s*(?:\(.*\))?\s*)$/);
-      if (match) {
-        node.nodeValue = `${match[1]}${match[2]} L${match[3]}`;
-        formatted = true;
-        break;
-      }
-    }
-
-    if (formatted) {
-      td.dataset.lFormatted = "1";
-    }
   }
 
   function moveCell(row, fromIdx, toIdx) {
@@ -2455,14 +2432,12 @@ startLiveSyncWatcher();
       });
 
       // 1. Rename CP/CF/P/TBS/TP/ETS -> Progress Status & mark Amount columns
-      const amountOrigIdxSet = new Set();
       headers.forEach(th => {
         const cleanText = getCleanHeaderText(th);
 
         if (isProgressStatusHeader(cleanText)) {
           replaceHeaderLabelPreservingButtons(th, "Progress Status", "CP / CF / P / TBS / TP / ETS");
         } else if (isAmountColumnHeader(cleanText)) {
-          amountOrigIdxSet.add(Number(th.dataset.origIdx));
           if (!th.querySelector(".col-unit-sub") && !/ರೂ\.\s*ಲಕ್ಷಗಳಲ್ಲಿ/.test(th.textContent)) {
             const unitEl = document.createElement("span");
             unitEl.className = "col-unit-sub";
@@ -2599,7 +2574,6 @@ startLiveSyncWatcher();
   function findFilterPanel() {
     const known = document.querySelector("#filterPanel, #filtersSection, .filters-grid, .filter-bar, .filters-container, .filter-controls");
     if (known) return known;
-    // Fallback: locate the container wrapping the filter dropdowns (excluding historyDateSelect)
     const selects = Array.from(document.querySelectorAll("select"))
       .filter(s => s.id !== "historyDateSelect");
     if (selects.length < 2) return null;
@@ -2623,48 +2597,236 @@ startLiveSyncWatcher();
     }
   }
 
-  // --- Build Clean HTML Table for Email ---
-  function buildEmailTableHtml() {
-    const table = document.getElementById("abstractTable");
-    if (!table) return "<p>No table data available.</p>";
+  // --- Formatted A3 Landscape PDF Generator for Email (Matches Download PDF) ---
+  function loadExternalScript(src) {
+    return new Promise((resolve, reject) => {
+      if (document.querySelector(`script[src="${src}"]`)) return resolve();
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("Could not load PDF library: " + src));
+      document.head.appendChild(s);
+    });
+  }
 
-    const clone = table.cloneNode(true);
-    clone.querySelectorAll("button, .col-drag-grip, script, style").forEach(n => n.remove());
+  async function ensurePdfLibraries() {
+    if (!window.html2canvas) {
+      await loadExternalScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
+    }
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      await loadExternalScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    }
+  }
 
-    // Keep tbody rows manageable for email body size; full data goes in .xls attachment
-    const MAX_EMAIL_ROWS = 120;
-    let truncatedCount = 0;
-    clone.querySelectorAll("tbody").forEach(tb => {
-      const rows = Array.from(tb.rows);
-      if (rows.length > MAX_EMAIL_ROWS) {
-        rows.slice(MAX_EMAIL_ROWS).forEach(r => r.remove());
-        truncatedCount += rows.length - MAX_EMAIL_ROWS;
-      }
+  function cloneStyledRowForPdf(origTr) {
+    const tr = document.createElement("tr");
+    const rowStyle = window.getComputedStyle(origTr);
+    const rowBg = rowStyle.backgroundColor;
+
+    Array.from(origTr.cells).forEach(origCell => {
+      const cs = window.getComputedStyle(origCell);
+      if (cs.display === "none" || origCell.style.display === "none") return;
+
+      const cell = document.createElement(origCell.tagName.toLowerCase());
+      if (origCell.colSpan > 1) cell.colSpan = origCell.colSpan;
+      if (origCell.rowSpan > 1) cell.rowSpan = origCell.rowSpan;
+
+      const temp = origCell.cloneNode(true);
+      temp.querySelectorAll("button, .col-drag-grip, .no-print").forEach(n => n.remove());
+      cell.innerHTML = temp.innerHTML;
+
+      const cellBg = (cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent")
+        ? cs.backgroundColor
+        : (rowBg && rowBg !== "rgba(0, 0, 0, 0)" && rowBg !== "transparent" ? rowBg : "#ffffff");
+
+      cell.style.backgroundColor = cellBg;
+      cell.style.color = cs.color || "#0f172a";
+      cell.style.fontWeight = cs.fontWeight || (cell.tagName === "TH" ? "700" : "400");
+      cell.style.textAlign = cs.textAlign || (cell.tagName === "TH" ? "center" : "left");
+      cell.style.border = "1px solid #94a3b8";
+      cell.style.padding = cell.tagName === "TH" ? "5px 4px" : "4px 5px";
+      cell.style.fontSize = "10.5px";
+      cell.style.lineHeight = "1.25";
+      cell.style.verticalAlign = "middle";
+      tr.appendChild(cell);
     });
 
-    clone.querySelectorAll("*").forEach(node => {
-      Array.from(node.attributes || []).forEach(attr => {
-        if (attr.name !== "colspan" && attr.name !== "rowspan") {
-          node.removeAttribute(attr.name);
-        }
+    return tr;
+  }
+
+  async function buildEmailPdfBase64({ title, subtitle, onProgress }) {
+    const table = document.getElementById("abstractTable");
+    if (!table) throw new Error("Abstract table not found.");
+
+    await ensurePdfLibraries();
+
+    const headRows = table.tHead ? Array.from(table.tHead.rows) : [];
+    const expectedCols = headRows[0] ? headRows[0].cells.length : 0;
+    const bodyRows = [];
+    Array.from(table.tBodies).forEach(tb => {
+      Array.from(tb.rows).forEach(tr => {
+        if (window.getComputedStyle(tr).display !== "none") bodyRows.push(tr);
       });
     });
+    const footRows = table.tFoot
+      ? Array.from(table.tFoot.rows).filter(tr => window.getComputedStyle(tr).display !== "none")
+      : [];
 
-    clone.querySelectorAll("th, td").forEach(cell => {
-      cell.setAttribute(
-        "style",
-        cell.tagName === "TH"
-          ? "border:1px solid #cbd5e1;padding:4px 6px;font-size:11px;background:#e2e8f0;color:#0f172a;font-weight:700;text-align:center;"
-          : "border:1px solid #cbd5e1;padding:4px 6px;font-size:11px;color:#0f172a;"
-      );
+    if (!bodyRows.length && !footRows.length) {
+      throw new Error("No visible rows to export.");
+    }
+
+    // Split rows across landscape pages without breaking merged SCP/TSP rowspan groups
+    const FIRST_PAGE_ROWS = 26;
+    const NEXT_PAGE_ROWS = 30;
+    const chunks = [];
+    let idx = 0;
+    while (idx < bodyRows.length) {
+      const limit = chunks.length === 0 ? FIRST_PAGE_ROWS : NEXT_PAGE_ROWS;
+      let end = Math.min(idx + limit, bodyRows.length);
+      while (end < bodyRows.length && end > idx) {
+        const nextRow = bodyRows[end];
+        const isBanner = nextRow.classList.contains("scp-banner-row");
+        if (!isBanner && expectedCols > 0 && nextRow.cells.length < expectedCols) {
+          end++;
+        } else {
+          break;
+        }
+      }
+      chunks.push(bodyRows.slice(idx, end));
+      idx = end;
+    }
+    if (!chunks.length) chunks.push([]);
+
+    const totalPages = chunks.length;
+    const { jsPDF } = window.jspdf;
+    const generatedAt = new Date().toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
     });
 
-    const note = truncatedCount > 0
-      ? `<p style="font-size:11px;color:#475569;margin:6px 0 0;">Showing first ${MAX_EMAIL_ROWS} rows in email body (${truncatedCount} more rows included in the attached .xls file).</p>`
-      : "";
+    async function renderPdfAtQuality(scaleVal, jpegQuality) {
+      const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a3", compress: true });
+      const pageW = pdf.internal.pageSize.getWidth();   // 420 mm
+      const pageH = pdf.internal.pageSize.getHeight();  // 297 mm
+      const margin = 7;
+      const maxW = pageW - margin * 2;
+      const maxH = pageH - margin * 2;
 
-    return `<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:11px;">${clone.innerHTML}</table>${note}`;
+      const host = document.createElement("div");
+      host.style.position = "fixed";
+      host.style.left = "-99999px";
+      host.style.top = "0";
+      host.style.width = "1620px";
+      host.style.background = "#ffffff";
+      host.style.zIndex = "-1";
+      document.body.appendChild(host);
+
+      try {
+        for (let p = 0; p < totalPages; p++) {
+          if (onProgress) onProgress(`Creating PDF (${p + 1}/${totalPages})...`);
+
+          const sheet = document.createElement("div");
+          sheet.style.width = "1620px";
+          sheet.style.padding = "14px 16px";
+          sheet.style.boxSizing = "border-box";
+          sheet.style.background = "#ffffff";
+          sheet.style.fontFamily = "'Noto Sans Kannada', 'Tunga', Arial, sans-serif";
+          sheet.style.color = "#0f172a";
+
+          const headerDiv = document.createElement("div");
+          if (p === 0) {
+            headerDiv.innerHTML = `
+              <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1e3a8a;padding-bottom:8px;margin-bottom:10px;">
+                <div>
+                  <div style="font-size:18px;font-weight:700;color:#1e3a8a;">${title}</div>
+                  <div style="font-size:12px;color:#475569;margin-top:2px;">${subtitle}</div>
+                </div>
+                <div style="text-align:right;font-size:11.5px;color:#334155;">
+                  <div><strong>(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)</strong></div>
+                  <div>Generated: ${generatedAt}</div>
+                </div>
+              </div>
+            `;
+          } else {
+            headerDiv.innerHTML = `
+              <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cbd5e1;padding-bottom:4px;margin-bottom:8px;font-size:11.5px;color:#475569;">
+                <strong>${title} (Contd.)</strong>
+                <span>(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ) • Page ${p + 1} of ${totalPages}</span>
+              </div>
+            `;
+          }
+          sheet.appendChild(headerDiv);
+
+          const tbl = document.createElement("table");
+          tbl.style.width = "100%";
+          tbl.style.borderCollapse = "collapse";
+          tbl.style.tableLayout = "auto";
+
+          const thead = document.createElement("thead");
+          headRows.forEach(hr => thead.appendChild(cloneStyledRowForPdf(hr)));
+          tbl.appendChild(thead);
+
+          const tbody = document.createElement("tbody");
+          chunks[p].forEach(br => tbody.appendChild(cloneStyledRowForPdf(br)));
+          if (p === totalPages - 1) {
+            footRows.forEach(fr => tbody.appendChild(cloneStyledRowForPdf(fr)));
+          }
+          tbl.appendChild(tbody);
+          sheet.appendChild(tbl);
+
+          const footerDiv = document.createElement("div");
+          footerDiv.style.display = "flex";
+          footerDiv.style.justifyContent = "space-between";
+          footerDiv.style.marginTop = "8px";
+          footerDiv.style.fontSize = "10.5px";
+          footerDiv.style.color = "#64748b";
+          footerDiv.innerHTML = `<span>North Zone Abstract Dashboard</span><span>Page ${p + 1} of ${totalPages}</span>`;
+          sheet.appendChild(footerDiv);
+
+          host.innerHTML = "";
+          host.appendChild(sheet);
+
+          const canvas = await window.html2canvas(sheet, {
+            scale: scaleVal,
+            useCORS: true,
+            backgroundColor: "#ffffff",
+            logging: false
+          });
+
+          const imgData = canvas.toDataURL("image/jpeg", jpegQuality);
+          const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+          const drawW = canvas.width * ratio;
+          const drawH = canvas.height * ratio;
+
+          if (p > 0) pdf.addPage("a3", "landscape");
+          pdf.addImage(imgData, "JPEG", margin, margin, drawW, drawH, undefined, "FAST");
+        }
+      } finally {
+        host.remove();
+      }
+
+      const dataUri = pdf.output("datauristring");
+      return dataUri.split(",")[1] || "";
+    }
+
+    // Generate crisp PDF; auto-compress once if large so Vercel's 4.5 MB limit is never hit
+    let base64 = await renderPdfAtQuality(1.35, 0.82);
+    if (base64.length > 3800000) {
+      if (onProgress) onProgress("Optimizing PDF size...");
+      base64 = await renderPdfAtQuality(1.05, 0.65);
+    }
+    if (base64.length > 4100000) {
+      throw new Error("PDF is too large to email (too many rows). Apply a Division or Status filter and try again.");
+    }
+    return base64;
   }
+
   // --- Mount Toolbar Buttons & Email Modal ---
   function mountToolbarControls() {
     const bar = document.getElementById("historyBar");
@@ -2703,7 +2865,7 @@ startLiveSyncWatcher();
       modal.innerHTML = `
         <div class="email-modal-card" role="dialog" aria-modal="true" aria-labelledby="emailModalTitle">
           <div class="email-modal-header">
-            <h3 id="emailModalTitle">&#9993; Share Abstract via Email</h3>
+            <h3 id="emailModalTitle">&#9993; Share Abstract via Email (PDF)</h3>
             <button type="button" id="btnCloseEmailModal" class="email-modal-close" aria-label="Close">&times;</button>
           </div>
           <form id="shareEmailForm">
@@ -2722,7 +2884,7 @@ startLiveSyncWatcher();
               </div>
               <div class="email-field">
                 <label for="emailNoteInput">Message (Optional)</label>
-                <textarea id="emailNoteInput" rows="2" placeholder="Optional note to include above the abstract table..."></textarea>
+                <textarea id="emailNoteInput" rows="2" placeholder="Optional note to include in the email..."></textarea>
               </div>
               <label class="email-checkbox-row">
                 <input type="checkbox" id="emailCcSelf" />
@@ -2732,7 +2894,7 @@ startLiveSyncWatcher();
             </div>
             <div class="email-modal-footer">
               <button type="button" id="btnCancelEmail" class="btn-email-cancel">Cancel</button>
-              <button type="submit" id="btnSendEmailSubmit" class="btn-email-send">Send Email</button>
+              <button type="submit" id="btnSendEmailSubmit" class="btn-email-send">Send PDF Email</button>
             </div>
           </form>
         </div>
@@ -2777,23 +2939,27 @@ startLiveSyncWatcher();
         const note = (document.getElementById("emailNoteInput")?.value || "").trim();
         const ccSelf = Boolean(document.getElementById("emailCcSelf")?.checked);
 
-        const endpoint = (typeof APPS_SCRIPT_SYNC_URL !== "undefined" && APPS_SCRIPT_SYNC_URL) ? APPS_SCRIPT_SYNC_URL : "";
-        if (!endpoint) {
-          statusEl.className = "email-status-msg err";
-          statusEl.textContent = "Apps Script URL is not configured in app.js.";
-          return;
-        }
-        
         sendBtn.disabled = true;
-        sendBtn.textContent = "Sending...";
+        sendBtn.textContent = "Preparing PDF...";
         statusEl.className = "email-status-msg hidden";
 
         try {
           localStorage.setItem("mi_north_last_sender_email", fromEmail);
           const tabName = getActiveTabKey();
-          const snapStamp = (typeof ACTIVE_HISTORY_KEY !== "undefined" && ACTIVE_HISTORY_KEY !== "LIVE")
-            ? ACTIVE_HISTORY_KEY
-            : new Date().toISOString().slice(0, 10);
+          const isSnapshot = typeof ACTIVE_HISTORY_KEY !== "undefined" && ACTIVE_HISTORY_KEY !== "LIVE";
+          const snapStamp = isSnapshot ? ACTIVE_HISTORY_KEY : new Date().toISOString().slice(0, 10);
+          const snapLabel = isSnapshot
+            ? `Archived Snapshot (${HISTORY_INDEX?.[ACTIVE_HISTORY_KEY]?.label || ACTIVE_HISTORY_KEY})`
+            : "Live Data";
+          const activeFilterText = el("currentlyShowing")?.textContent || "All Works";
+
+          const pdfBase64 = await buildEmailPdfBase64({
+            title: "ಸಣ್ಣ ನೀರಾವರಿ ಮತ್ತು ಅಂತರ್ಜಲ ಅಭಿವೃದ್ಧಿ ಇಲಾಖೆ — ಉತ್ತರ ವಲಯ, ವಿಜಯಪುರ (2026-27)",
+            subtitle: `View: ${tabName} • ${snapLabel} • Filter: ${activeFilterText}`,
+            onProgress: msg => { sendBtn.textContent = msg; }
+          });
+
+          sendBtn.textContent = "Sending Email...";
 
           const payload = {
             action: "shareEmail",
@@ -2802,9 +2968,9 @@ startLiveSyncWatcher();
             subject,
             note,
             ccSelf,
-            filterSummary: `${tabName} | ${snapStamp}`,
+            filterSummary: `${tabName} | ${snapLabel} | ${activeFilterText}`,
             fileName: `North_Zone_${tabName}_${snapStamp}`,
-            tableHtml: buildEmailTableHtml()
+            pdfBase64
           };
 
           const res = await fetch("/api/share-email", {
@@ -2819,14 +2985,14 @@ startLiveSyncWatcher();
           }
 
           statusEl.className = "email-status-msg ok";
-          statusEl.textContent = `Email sent successfully to ${toEmail}!`;
+          statusEl.textContent = `Formatted PDF emailed successfully to ${toEmail}!`;
           setTimeout(() => modal.classList.add("hidden"), 1800);
         } catch (err) {
           statusEl.className = "email-status-msg err";
           statusEl.textContent = "Failed: " + (err.message || err);
         } finally {
           sendBtn.disabled = false;
-          sendBtn.textContent = "Send Email";
+          sendBtn.textContent = "Send PDF Email";
         }
       });
     }
