@@ -2808,7 +2808,7 @@ startLiveSyncWatcher();
                   <div style="font-size:12px;color:#475569;margin-top:2px;">${subtitle}</div>
                 </div>
                 <div style="text-align:right;font-size:11.5px;color:#334155;">
-                  <div><strong>(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)</strong></div>
+                  <div><strong>${window.getNorthAmountUnit ? window.getNorthAmountUnit().parensSpaced : "(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)"}</strong></div>
                   <div>Generated: ${generatedAt}</div>
                 </div>
               </div>
@@ -2817,7 +2817,7 @@ startLiveSyncWatcher();
             headerDiv.innerHTML = `
               <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cbd5e1;padding-bottom:4px;margin-bottom:8px;font-size:11.5px;color:#475569;">
                 <strong>${title} (Contd.)</strong>
-                <span>(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ) • Page ${p + 1} of ${totalPages}</span>
+                <span>${window.getNorthAmountUnit ? window.getNorthAmountUnit().parensSpaced : "(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)"} • Page ${p + 1} of ${totalPages}</span>
               </div>
             `;
           }
@@ -3104,7 +3104,335 @@ startLiveSyncWatcher();
     enhanceAbstractTable();
   }, 150);
 })();
-// ================= EXECUTIVE KPI SUMMARY STRIP (KANNADA - COMPACT) =================
+// ================= AMOUNT UNIT CONVERTER (THOUSANDS / LAKHS / CRORES) =================
+(function initAmountUnitConverter() {
+  const UNIT_META = {
+    thousands: {
+      key: "thousands",
+      factor: 100,
+      parens: "(ರೂ.ಸಾವಿರಗಳಲ್ಲಿ)",
+      parensSpaced: "(ರೂ. ಸಾವಿರಗಳಲ್ಲಿ)",
+      knShort: "ಸಾವಿರ",
+      enShort: "Thousands"
+    },
+    lakhs: {
+      key: "lakhs",
+      factor: 1,
+      parens: "(ರೂ.ಲಕ್ಷಗಳಲ್ಲಿ)",
+      parensSpaced: "(ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ)",
+      knShort: "ಲಕ್ಷ",
+      enShort: "Lakhs"
+    },
+    crores: {
+      key: "crores",
+      factor: 0.01,
+      parens: "(ರೂ.ಕೋಟಿಗಳಲ್ಲಿ)",
+      parensSpaced: "(ರೂ. ಕೋಟಿಗಳಲ್ಲಿ)",
+      knShort: "ಕೋಟಿ",
+      enShort: "Crores"
+    }
+  };
+
+  let activeUnit = "lakhs";
+  let tableUnitObserver = null;
+  let modalUnitObserver = null;
+  const pageUnitNodes = [];
+
+  function getUnitMeta() {
+    return UNIT_META[activeUnit] || UNIT_META.lakhs;
+  }
+
+  window.getNorthAmountUnit = getUnitMeta;
+  window.convertNorthAmount = val => Number(val || 0) * getUnitMeta().factor;
+
+  function isAmountHeaderText(text) {
+    if (!text) return false;
+    const t = text.toLowerCase();
+    if (/ಸಂಖ್ಯೆ|ದಿನಾಂಕ|ಕ್ರ\.?ಸಂ|ಅಚ್ಚುಕಟ್ಟು|ಕಾಲಾವಧಿ|ವರ್ಷ|count|status|progress|date|sl\.?\s*no|cp\s*\/\s*cf|overdue|certificate/i.test(text)) {
+      return false;
+    }
+    return /ಮೊತ್ತ|ಅನುದಾನ|ವೆಚ್ಚ|ಬಿಲ್|ಅಂದಾಜು|amount|grant|expenditure|exp\.|budget|cost|bill|estimate|lakhs/i.test(t);
+  }
+
+  function getHeaderCleanText(th) {
+    const clone = th.cloneNode(true);
+    clone.querySelectorAll("button, .col-unit-sub, .col-drag-grip").forEach(n => n.remove());
+    return clone.textContent.replace(/\s+/g, " ").trim();
+  }
+
+  // Rowspan-safe cell walker so merged Combined SCP/TSP grant rows never shift column indexes
+  function forEachCellWithVisualCol(section, callback) {
+    const spans = [];
+    Array.from(section.rows).forEach(tr => {
+      let visualCol = 0;
+      Array.from(tr.cells).forEach(td => {
+        while (spans[visualCol] > 0) visualCol++;
+        const cs = td.colSpan || 1;
+        const rs = td.rowSpan || 1;
+        if (cs === 1) callback(td, visualCol, tr);
+        if (rs > 1) {
+          for (let c = 0; c < cs; c++) spans[visualCol + c] = rs;
+        }
+        visualCol += cs;
+      });
+      for (let c = 0; c < spans.length; c++) {
+        if (spans[c] > 0) spans[c]--;
+      }
+    });
+  }
+
+  function convertAmountCell(td, meta) {
+    if (!td || td.dataset.appliedUnit === meta.key) return;
+
+    const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      // Skip sub-tag spans like "(Combined SCP)"
+      if (node.parentElement && node.parentElement.classList.contains("grant-combined")) continue;
+      const raw = node.nodeValue || "";
+      const m = raw.match(/^(\s*)(-?[\d,]+(?:\.\d+)?)(\s*)$/);
+      if (m) {
+        if (td.dataset.rawLakhs === undefined) {
+          td.dataset.rawLakhs = m[2].replace(/,/g, "");
+        }
+        const baseVal = parseFloat(td.dataset.rawLakhs);
+        if (!isNaN(baseVal)) {
+          const converted = (baseVal * meta.factor).toFixed(2);
+          node.nodeValue = `${m[1]}${converted}${m[3]}`;
+          td.dataset.appliedUnit = meta.key;
+        }
+        break;
+      }
+    }
+  }
+
+  function collectStaticUnitTextNodes() {
+    if (pageUnitNodes.length) return;
+    const table = document.getElementById("abstractTable");
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (table && table.contains(node)) continue;
+      if (/\(ರೂ\.\s*ಲಕ್ಷಗಳಲ್ಲಿ\)/.test(node.nodeValue || "")) {
+        pageUnitNodes.push({
+          node,
+          template: node.nodeValue.replace(/\(ರೂ\.\s*ಲಕ್ಷಗಳಲ್ಲಿ\)/g, "__UNIT_PLACEHOLDER__")
+        });
+      }
+    }
+  }
+
+  function syncStaticPageUnitBadges(meta) {
+    collectStaticUnitTextNodes();
+    pageUnitNodes.forEach(item => {
+      const next = item.template.replace(/__UNIT_PLACEHOLDER__/g, meta.parensSpaced);
+      if (item.node.nodeValue !== next) item.node.nodeValue = next;
+    });
+  }
+
+  function applyUnitToTable() {
+    const table = document.getElementById("abstractTable");
+    if (!table || !table.tHead || !table.tHead.rows.length) return;
+
+    const meta = getUnitMeta();
+    if (tableUnitObserver) tableUnitObserver.disconnect();
+
+    try {
+      const headerCells = Array.from(table.tHead.rows[0].cells);
+      const amountColIndices = new Set();
+
+      headerCells.forEach((th, idx) => {
+        const clean = getHeaderCleanText(th);
+        if (!isAmountHeaderText(clean)) return;
+        amountColIndices.add(idx);
+
+        // Update sub-unit tag if present, or inline "(ರೂ.ಲಕ್ಷಗಳಲ್ಲಿ)" inside Complete Details' est header
+        const subEl = th.querySelector(".col-unit-sub");
+        if (subEl) {
+          if (subEl.textContent !== meta.parens) subEl.textContent = meta.parens;
+        } else {
+          let replacedInline = false;
+          const walker = document.createTreeWalker(th, NodeFilter.SHOW_TEXT, null);
+          let tNode;
+          while ((tNode = walker.nextNode())) {
+            if (/\(ರೂ\.\s*(?:ಸಾವಿರಗಳಲ್ಲಿ|ಲಕ್ಷಗಳಲ್ಲಿ|ಕೋಟಿಗಳಲ್ಲಿ)\)/.test(tNode.nodeValue || "")) {
+              const updated = tNode.nodeValue.replace(/\(ರೂ\.\s*(?:ಸಾವಿರಗಳಲ್ಲಿ|ಲಕ್ಷಗಳಲ್ಲಿ|ಕೋಟಿಗಳಲ್ಲಿ)\)/g, meta.parens);
+              if (tNode.nodeValue !== updated) tNode.nodeValue = updated;
+              replacedInline = true;
+            }
+          }
+          if (!replacedInline) {
+            const unitEl = document.createElement("span");
+            unitEl.className = "col-unit-sub";
+            unitEl.textContent = meta.parens;
+            th.appendChild(unitEl);
+          }
+        }
+      });
+
+      Array.from(table.tBodies).forEach(tb => {
+        forEachCellWithVisualCol(tb, (td, visualCol) => {
+          if (amountColIndices.has(visualCol)) convertAmountCell(td, meta);
+        });
+      });
+
+      if (table.tFoot) {
+        forEachCellWithVisualCol(table.tFoot, (td, visualCol) => {
+          if (amountColIndices.has(visualCol)) convertAmountCell(td, meta);
+        });
+      }
+
+      syncStaticPageUnitBadges(meta);
+    } finally {
+      reconnectTableObserver(table);
+    }
+  }
+
+  function applyUnitToModal() {
+    const modalBody = document.getElementById("modalBody");
+    if (!modalBody) return;
+    const meta = getUnitMeta();
+    // Modal columns: 6=EST, 7=REV, 8=Total Exp, 9=Balance
+    const modalAmtCols = [6, 7, 8, 9];
+    if (modalUnitObserver) modalUnitObserver.disconnect();
+    try {
+      Array.from(modalBody.rows).forEach(tr => {
+        if (tr.cells.length < 10) return;
+        modalAmtCols.forEach(idx => convertAmountCell(tr.cells[idx], meta));
+      });
+    } finally {
+      if (modalUnitObserver) modalUnitObserver.observe(modalBody, { childList: true, subtree: true });
+    }
+  }
+
+  function reconnectTableObserver(table) {
+    if (!tableUnitObserver) {
+      tableUnitObserver = new MutationObserver(() => {
+        applyUnitToTable();
+      });
+    }
+    tableUnitObserver.observe(table, { childList: true, subtree: true });
+  }
+
+  // Wrap Excel workbook builder so both "↓ Excel" and "Share as Email -> Excel" use the active unit
+  function wrapExcelWorkbookBuilder() {
+    if (typeof window.buildFormattedExcelWorkbook !== "function" || window.__excelUnitWrapped) return;
+    const origBuilder = window.buildFormattedExcelWorkbook;
+    window.__excelUnitWrapped = true;
+
+    window.buildFormattedExcelWorkbook = function (customOrder = null) {
+      const result = origBuilder(customOrder);
+      const meta = getUnitMeta();
+      if (!result || !result.wb || meta.key === "lakhs") return result;
+
+      const sheetName = result.wb.SheetNames[0];
+      const ws = result.wb.Sheets[sheetName];
+      if (!ws || !ws["!ref"]) return result;
+
+      const range = XLSX.utils.decode_range(ws["!ref"]);
+      const amtCols = new Set();
+
+      // Row 1: update unit metadata cell on top-right
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const metaCell = ws[XLSX.utils.encode_cell({ r: 1, c })];
+        if (metaCell && typeof metaCell.v === "string" && /ರೂ\.\s*ಲಕ್ಷಗಳಲ್ಲಿ/.test(metaCell.v)) {
+          metaCell.v = metaCell.v.replace(/\(ರೂ\.\s*ಲಕ್ಷಗಳಲ್ಲಿ\)/g, meta.parensSpaced);
+        }
+      }
+
+      // Row 2: detect amount columns & update header unit labels
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const hCell = ws[XLSX.utils.encode_cell({ r: 2, c })];
+        if (!hCell || typeof hCell.v !== "string") continue;
+        if (isAmountHeaderText(hCell.v)) {
+          amtCols.add(c);
+          hCell.v = hCell.v.replace(/\(ರೂ\.\s*ಲಕ್ಷಗಳಲ್ಲಿ\)/g, meta.parens);
+        }
+      }
+
+      // Row 4+: convert numeric values & Combined SCP/TSP grant strings
+      for (let r = 4; r <= range.e.r; r++) {
+        amtCols.forEach(c => {
+          const cell = ws[XLSX.utils.encode_cell({ r, c })];
+          if (!cell) return;
+          if (typeof cell.v === "number") {
+            cell.v = Number((cell.v * meta.factor).toFixed(2));
+            cell.z = "0.00";
+          } else if (typeof cell.v === "string") {
+            const m = cell.v.match(/^(-?\d+(?:\.\d+)?)(\n[\s\S]+)$/);
+            if (m) {
+              const num = parseFloat(m[1]);
+              if (!isNaN(num)) {
+                cell.v = `${(num * meta.factor).toFixed(2)}${m[2]}`;
+              }
+            }
+          }
+        });
+      }
+
+      return {
+        wb: result.wb,
+        fileName: `${result.fileName}_${meta.enShort}`
+      };
+    };
+  }
+
+  function mountUnitPicker() {
+    const bar = document.getElementById("historyBar");
+    if (!bar || document.getElementById("amountUnitPicker")) return;
+
+    const picker = document.createElement("div");
+    picker.id = "amountUnitPicker";
+    picker.className = "amount-unit-picker no-print";
+    picker.setAttribute("role", "group");
+    picker.setAttribute("aria-label", "Amount Unit Conversion");
+    picker.innerHTML = `
+      <span class="amount-unit-label">ಮೊತ್ತ:</span>
+      <div class="amount-unit-pills">
+        <button type="button" class="unit-pill-btn" data-unit="thousands" title="ರೂ. ಸಾವಿರಗಳಲ್ಲಿ (In Thousands)">ಸಾವಿರ (K)</button>
+        <button type="button" class="unit-pill-btn active" data-unit="lakhs" title="ರೂ. ಲಕ್ಷಗಳಲ್ಲಿ (In Lakhs)">ಲಕ್ಷ (L)</button>
+        <button type="button" class="unit-pill-btn" data-unit="crores" title="ರೂ. ಕೋಟಿಗಳಲ್ಲಿ (In Crores)">ಕೋಟಿ (Cr)</button>
+      </div>
+    `;
+
+    const actions = document.getElementById("historyBarActions");
+    if (actions && actions.parentElement === bar) {
+      bar.insertBefore(picker, actions);
+    } else {
+      bar.appendChild(picker);
+    }
+
+    picker.querySelectorAll(".unit-pill-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const nextUnit = btn.dataset.unit;
+        if (!UNIT_META[nextUnit] || nextUnit === activeUnit) return;
+        activeUnit = nextUnit;
+
+        picker.querySelectorAll(".unit-pill-btn").forEach(b => {
+          b.classList.toggle("active", b.dataset.unit === activeUnit);
+        });
+
+        applyUnitToTable();
+        applyUnitToModal();
+        window.dispatchEvent(new CustomEvent("north-unit-changed", { detail: getUnitMeta() }));
+      });
+    });
+  }
+
+  setTimeout(() => {
+    mountUnitPicker();
+    wrapExcelWorkbookBuilder();
+    applyUnitToTable();
+
+    const modalBody = document.getElementById("modalBody");
+    if (modalBody) {
+      modalUnitObserver = new MutationObserver(() => applyUnitToModal());
+      modalUnitObserver.observe(modalBody, { childList: true, subtree: true });
+    }
+  }, 200);
+})();
+
+// ================= EXECUTIVE KPI SUMMARY STRIP (KANNADA - COMPACT + UNIT-AWARE) =================
 (function initExecutiveKpiStrip() {
   function mountKpiStrip() {
     if (document.getElementById("execKpiStrip")) return document.getElementById("execKpiStrip");
@@ -3122,22 +3450,22 @@ startLiveSyncWatcher();
       </div>
       <div class="exec-kpi-card" style="--kpi-accent:#0f766e;">
         <div class="exec-kpi-label"><span>ಪರಿಷ್ಕೃತ ಅಂದಾಜು ಮೊತ್ತ</span></div>
-        <div class="exec-kpi-value"><span id="kpiRevCost">—</span><span class="exec-kpi-unit">ಲಕ್ಷ</span></div>
+        <div class="exec-kpi-value"><span id="kpiRevCost">—</span><span class="exec-kpi-unit" data-kpi-unit>ಲಕ್ಷ</span></div>
         <div class="exec-kpi-sub" id="kpiOrigEst">ಮೂಲ ಅಂದಾಜು: —</div>
       </div>
       <div class="exec-kpi-card" style="--kpi-accent:#b45309;">
         <div class="exec-kpi-label"><span>2026-27 ಅನುದಾನ</span></div>
-        <div class="exec-kpi-value"><span id="kpiGrant">—</span><span class="exec-kpi-unit">ಲಕ್ಷ</span></div>
+        <div class="exec-kpi-value"><span id="kpiGrant">—</span><span class="exec-kpi-unit" data-kpi-unit>ಲಕ್ಷ</span></div>
         <div class="exec-kpi-sub" id="kpiGrantSub">ಹಂಚಿಕೆಯಾದ ಅನುದಾನ</div>
       </div>
       <div class="exec-kpi-card" style="--kpi-accent:#15803d;">
         <div class="exec-kpi-label"><span>ಒಟ್ಟಾರೆ ವೆಚ್ಚ</span><span class="exec-kpi-pill good" id="kpiExpPct">0%</span></div>
-        <div class="exec-kpi-value"><span id="kpiTotExp">—</span><span class="exec-kpi-unit">ಲಕ್ಷ</span></div>
+        <div class="exec-kpi-value"><span id="kpiTotExp">—</span><span class="exec-kpi-unit" data-kpi-unit>ಲಕ್ಷ</span></div>
         <div class="exec-kpi-sub" id="kpiExpSplit">2026-27 ವೆಚ್ಚ: —</div>
       </div>
       <div class="exec-kpi-card" style="--kpi-accent:#b91c1c;">
         <div class="exec-kpi-label"><span>ಬಾಕಿ ಬಿಲ್ ಮೊತ್ತ</span><span class="exec-kpi-pill danger" id="kpiOverdueCnt">0 ಅವಧಿ ಮೀರಿದ</span></div>
-        <div class="exec-kpi-value"><span id="kpiPendBill">—</span><span class="exec-kpi-unit">ಲಕ್ಷ</span></div>
+        <div class="exec-kpi-value"><span id="kpiPendBill">—</span><span class="exec-kpi-unit" data-kpi-unit>ಲಕ್ಷ</span></div>
         <div class="exec-kpi-sub" id="kpiBalCost">ಬಾಕಿ ಮೊತ್ತ: —</div>
       </div>
     `;
@@ -3145,14 +3473,27 @@ startLiveSyncWatcher();
     return strip;
   }
 
-  function formatCroreHintKn(lakhs) {
-    const cr = Number(lakhs || 0) / 100;
-    return cr >= 1 ? `₹${cr.toFixed(2)} ಕೋಟಿ` : `₹${Number(lakhs || 0).toFixed(2)} ಲಕ್ಷ`;
+  function formatSubAmountKn(lakhsVal, unitMeta) {
+    const converted = Number(lakhsVal || 0) * unitMeta.factor;
+    return `₹${Number(converted.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unitMeta.knShort}`;
+  }
+
+  function formatMainAmount(lakhsVal, unitMeta) {
+    const converted = Number(lakhsVal || 0) * unitMeta.factor;
+    return Number(converted.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   function updateExecutiveKpiStrip() {
     const strip = mountKpiStrip();
     if (!strip || typeof getFilteredWorks !== "function") return;
+
+    const unitMeta = typeof window.getNorthAmountUnit === "function"
+      ? window.getNorthAmountUnit()
+      : { key: "lakhs", factor: 1, knShort: "ಲಕ್ಷ" };
+
+    strip.querySelectorAll("[data-kpi-unit]").forEach(elUnit => {
+      elUnit.textContent = unitMeta.knShort;
+    });
 
     let works = getFilteredWorks();
     if (typeof VIEW_MODE !== "undefined" && VIEW_MODE === "scptsp" && typeof classifyScpTsp === "function") {
@@ -3204,19 +3545,19 @@ startLiveSyncWatcher();
     setText("kpiCompPct", `${compPct}% ಪೂರ್ಣ`);
     setText("kpiWorksSplit", `ಮುಂದುವರೆದ: ${fmtInt(sCnt)} • ಹೊಸ: ${fmtInt(fCnt)}`);
 
-    setText("kpiRevCost", Number(rev.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    setText("kpiOrigEst", `ಮೂಲ ಅಂದಾಜು: ${formatCroreHintKn(est)}`);
+    setText("kpiRevCost", formatMainAmount(rev, unitMeta));
+    setText("kpiOrigEst", `ಮೂಲ ಅಂದಾಜು: ${formatSubAmountKn(est, unitMeta)}`);
 
-    setText("kpiGrant", Number(grant.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    setText("kpiGrantSub", `${formatCroreHintKn(grant)} • ${countedGrantKeys.size} ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆಗಳು`);
+    setText("kpiGrant", formatMainAmount(grant, unitMeta));
+    setText("kpiGrantSub", `${countedGrantKeys.size} ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆಗಳು`);
 
-    setText("kpiTotExp", Number(totExp.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    setText("kpiTotExp", formatMainAmount(totExp, unitMeta));
     setText("kpiExpPct", `${expPct}% ವೆಚ್ಚ`);
-    setText("kpiExpSplit", `2026-27: ${fmt(exp2627)} • ಮಾ'26: ${fmt(mar26)}`);
+    setText("kpiExpSplit", `2026-27: ${(exp2627 * unitMeta.factor).toFixed(2)} • ಮಾ'26: ${(mar26 * unitMeta.factor).toFixed(2)}`);
 
-    setText("kpiPendBill", Number(pendBill.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    setText("kpiPendBill", formatMainAmount(pendBill, unitMeta));
     setText("kpiOverdueCnt", `${fmtInt(overdueCnt)} ಅವಧಿ ಮೀರಿದ`);
-    setText("kpiBalCost", `ಬಾಕಿ ಮೊತ್ತ: ${formatCroreHintKn(bal)}`);
+    setText("kpiBalCost", `ಬಾಕಿ ಮೊತ್ತ: ${formatSubAmountKn(bal, unitMeta)}`);
   }
 
   let kpiRaf = null;
@@ -3224,6 +3565,8 @@ startLiveSyncWatcher();
     if (kpiRaf) cancelAnimationFrame(kpiRaf);
     kpiRaf = requestAnimationFrame(updateExecutiveKpiStrip);
   }
+
+  window.addEventListener("north-unit-changed", scheduleKpiUpdate);
 
   setTimeout(() => {
     mountKpiStrip();
@@ -3233,5 +3576,5 @@ startLiveSyncWatcher();
       const obs = new MutationObserver(scheduleKpiUpdate);
       obs.observe(tbody, { childList: true });
     }
-  }, 220);
+  }, 240);
 })();
