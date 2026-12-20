@@ -1,13 +1,14 @@
 // ================= CONFIGURATION =================
 const FIREBASE_DB_URL      = "https://mi-north-zone-abstract-default-rtdb.asia-southeast1.firebasedatabase.app";
-const APPS_SCRIPT_SYNC_URL = "https://script.google.com/macros/s/AKfycbxXFNVK7F_m429Qamo9d2LK_7fQtok44pP6mrphWPwIfOR0UGgx30I-0XFOnk0wVYBV/exec"; // <-- Paste your Web App /exec URL here
+const APPS_SCRIPT_SYNC_URL = "https://script.google.com/macros/s/AKfycbxXFNVK7F_m429Qamo9d2LK_7fQtok44pP6mrphWPwIfOR0UGgx30I-0XFOnk0wVYBV/exec";
 const FIREBASE_PATH        = "/north_zone.json";
 const NAMES_PATH           = "/north_zone_names.json";
 const CACHE_KEY            = "mi_north_zone_cache_v3";
 const HISTORY_BASE_PATH         = "/north_zone_history_v1";
-const ARCHIVE_RESTART_PASSWORD  = "north"; // <-- Set your Restart Saving password here
+const ARCHIVE_RESTART_PASSWORD  = "north";
 const NIGHTLY_SNAPSHOT_HOUR_IST = 21;
 const NIGHTLY_SNAPSHOT_MIN_IST  = 30;
+const DEFAULT_SENDER_EMAIL      = "ceminorthzone@gmail.com";
 
 // Compact array indices (16-field format from Code.gs)
 const IX = {
@@ -224,39 +225,39 @@ function classifyScpTsp(lekka) {
 function getAllColumnsForMode() {
   if (VIEW_MODE === "complete") {
     return [
-      { key: "sl",         label: "ಕ್ರ.ಸಂ", cls: "col-sl", wch: 7 },
-      { key: "div",        label: "ವಿಭಾಗ", cls: "col-div", wch: 14 },
-      { key: "dist",       label: "ಜಿಲ್ಲೆ", cls: "col-wrap", wch: 15 },
-      { key: "taluk",      label: "ತಾಲ್ಲೂಕು", cls: "col-wrap", wch: 16 },
-      { key: "const",      label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", wch: 16 },
-      { key: "lekka",      label: "ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ", cls: "col-wrap", wch: 15 },
-      { key: "workName",   label: "ಕಾಮಗಾರಿ ಹೆಸರು", cls: "col-workname", wch: 46 },
-      { key: "sf",         label: "S / F", cls: "col-st", wch: 7 },
-      { key: "est",        label: "ಮೂಲ ಅಂದಾಜು ಮೊತ್ತ (ರೂ.ಲಕ್ಷಗಳಲ್ಲಿ)", cls: "", wch: 15 },
-      { key: "ayacut",     label: "ಅಚ್ಚುಕಟ್ಟು (ಸೃಷ್ಟಿಸಿದ/ಸ್ಥಿರೀಕರಿಸಿದ) (ಹೆಕ್ಟೇರ್ ಗಳಲ್ಲಿ)", cls: "", wch: 14 },
-      { key: "goNo",       label: "ಅನುಮೋದಿತ ಸರ್ಕಾರದ ಆದೇಶ ಸಂಖ್ಯೆ", cls: "col-wrap", wch: 22 },
-      { key: "goDate",     label: "ಸರ್ಕಾರದ ಆದೇಶ ದಿನಾಂಕ", cls: "", wch: 13 },
-      { key: "tsNo",       label: "ತಾಂತ್ರಿಕ ಮಂಜೂರಾತಿ ಸಂಖ್ಯೆ", cls: "col-wrap", wch: 20 },
-      { key: "tsDate",     label: "ತಾಂತ್ರಿಕ ಮಂಜೂರಾತಿ ದಿನಾಂಕ", cls: "", wch: 13 },
-      { key: "cont",       label: "ಗುತ್ತಿಗೆ ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)", cls: "", wch: 14 },
-      { key: "contractor", label: "ಗುತ್ತಿಗೆದಾರರ ಹೆಸರು", cls: "col-stage", wch: 24 },
-      { key: "rev",        label: "ಪರಿಷ್ಕೃತ ಅಂದಾಜು ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)", cls: "", wch: 15 },
-      { key: "period",     label: "ಯೋಜನೆಗೆ ನಿಗಧಿಪಡಿಸಿದ ಕಾಲಾವಧಿ (ತಿಂಗಳು)", cls: "", wch: 12 },
-      { key: "woDate",     label: "ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ", cls: "", wch: 13 },
-      { key: "startDate",  label: "ಕಾಮಗಾರಿ ಪ್ರಾರಂಭಿಸಿದ ದಿನಾಂಕ", cls: "", wch: 13 },
-      { key: "dueDate",    label: "ಕಾಮಗಾರಿ ಮುಕ್ತಾಯಗೊಳಿಸಬೇಕಾದ ದಿನಾಂಕ", cls: "", wch: 13 },
-      { key: "compDate",   label: "ಮುಕ್ತಾಯವಾದ ದಿನಾಂಕ", cls: "", wch: 13 },
-      { key: "mar26",      label: "ಮಾರ್ಚ್ 2026 ವರೆಗಿನ ವೆಚ್ಚ", cls: "", wch: 14 },
-      { key: "exp2627",    label: "2026-27ನೇ ಸಾಲಿನ ವೆಚ್ಚ", cls: "", wch: 14 },
-      { key: "totExp",     label: "ಒಟ್ಟಾರೆ ವೆಚ್ಚ", cls: "", wch: 14 },
-      { key: "pendBill",   label: "ಬಾಕಿ ಬಿಲ್ಲಿನ ಮೊತ್ತ", cls: "", wch: 14 },
-      { key: "bal",        label: "ಕಾಮಗಾರಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಲು ಬೇಕಾಗುವ ಬಾಕಿ ಮೊತ್ತ", cls: "", wch: 16 },
-      { key: "status",       label: "CP/CF/P/TBS/TP/ETS", cls: "col-st", wch: 11 },
-      { key: "stage",        label: "ಕಾಮಗಾರಿ ಪ್ರಸ್ತುತ ಹಂತ", cls: "col-stage", wch: 28 },
-      { key: "cc",           label: "Completion Certificate", cls: "", wch: 12 },
-      { key: "appYear",      label: "ಅನುಮೋದನೆಯಾದ ವರ್ಷ", cls: "", wch: 12 },
-      { key: "overdueYrs",   label: "Overdue (Years)", cls: "col-overdue-cell", wch: 15 },
-      { key: "overdueDays",  label: "Overdue in Days (Excluding starting date)", cls: "col-overdue-cell", wch: 24 }
+      { key: "sl",          label: "ಕ್ರ.ಸಂ", cls: "col-sl", wch: 7 },
+      { key: "div",         label: "ವಿಭಾಗ", cls: "col-div", wch: 14 },
+      { key: "dist",        label: "ಜಿಲ್ಲೆ", cls: "col-wrap", wch: 15 },
+      { key: "taluk",       label: "ತಾಲ್ಲೂಕು", cls: "col-wrap", wch: 16 },
+      { key: "const",       label: "ಮತಕ್ಷೇತ್ರ", cls: "col-wrap", wch: 16 },
+      { key: "lekka",       label: "ಲೆಕ್ಕ ಶೀರ್ಷಿಕೆ", cls: "col-wrap", wch: 15 },
+      { key: "workName",    label: "ಕಾಮಗಾರಿ ಹೆಸರು", cls: "col-workname", wch: 46 },
+      { key: "sf",          label: "S / F", cls: "col-st", wch: 7 },
+      { key: "est",         label: "ಮೂಲ ಅಂದಾಜು ಮೊತ್ತ (ರೂ.ಲಕ್ಷಗಳಲ್ಲಿ)", cls: "", wch: 15 },
+      { key: "ayacut",      label: "ಅಚ್ಚುಕಟ್ಟು (ಸೃಷ್ಟಿಸಿದ/ಸ್ಥಿರೀಕರಿಸಿದ) (ಹೆಕ್ಟೇರ್ ಗಳಲ್ಲಿ)", cls: "", wch: 14 },
+      { key: "goNo",        label: "ಅನುಮೋದಿತ ಸರ್ಕಾರದ ಆದೇಶ ಸಂಖ್ಯೆ", cls: "col-wrap", wch: 22 },
+      { key: "goDate",      label: "ಸರ್ಕಾರದ ಆದೇಶ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "tsNo",        label: "ತಾಂತ್ರಿಕ ಮಂಜೂರಾತಿ ಸಂಖ್ಯೆ", cls: "col-wrap", wch: 20 },
+      { key: "tsDate",      label: "ತಾಂತ್ರಿಕ ಮಂಜೂರಾತಿ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "cont",        label: "ಗುತ್ತಿಗೆ ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)", cls: "", wch: 14 },
+      { key: "contractor",  label: "ಗುತ್ತಿಗೆದಾರರ ಹೆಸರು", cls: "col-stage", wch: 24 },
+      { key: "rev",         label: "ಪರಿಷ್ಕೃತ ಅಂದಾಜು ಮೊತ್ತ (ಜಿ.ಎಸ್.ಟಿ ಸೇರಿದಂತೆ)", cls: "", wch: 15 },
+      { key: "period",      label: "ಯೋಜನೆಗೆ ನಿಗಧಿಪಡಿಸಿದ ಕಾಲಾವಧಿ (ತಿಂಗಳು)", cls: "", wch: 12 },
+      { key: "woDate",      label: "ಕಾರ್ಯಾದೇಶ ನೀಡಿದ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "startDate",   label: "ಕಾಮಗಾರಿ ಪ್ರಾರಂಭಿಸಿದ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "dueDate",     label: "ಕಾಮಗಾರಿ ಮುಕ್ತಾಯಗೊಳಿಸಬೇಕಾದ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "compDate",    label: "ಮುಕ್ತಾಯವಾದ ದಿನಾಂಕ", cls: "", wch: 13 },
+      { key: "mar26",       label: "ಮಾರ್ಚ್ 2026 ವರೆಗಿನ ವೆಚ್ಚ", cls: "", wch: 14 },
+      { key: "exp2627",     label: "2026-27ನೇ ಸಾಲಿನ ವೆಚ್ಚ", cls: "", wch: 14 },
+      { key: "totExp",      label: "ಒಟ್ಟಾರೆ ವೆಚ್ಚ", cls: "", wch: 14 },
+      { key: "pendBill",    label: "ಬಾಕಿ ಬಿಲ್ಲಿನ ಮೊತ್ತ", cls: "", wch: 14 },
+      { key: "bal",         label: "ಕಾಮಗಾರಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಲು ಬೇಕಾಗುವ ಬಾಕಿ ಮೊತ್ತ", cls: "", wch: 16 },
+      { key: "status",      label: "CP/CF/P/TBS/TP/ETS", cls: "col-st", wch: 11 },
+      { key: "stage",       label: "ಕಾಮಗಾರಿ ಪ್ರಸ್ತುತ ಹಂತ", cls: "col-stage", wch: 28 },
+      { key: "cc",          label: "Completion Certificate", cls: "", wch: 12 },
+      { key: "appYear",     label: "ಅನುಮೋದನೆಯಾದ ವರ್ಷ", cls: "", wch: 12 },
+      { key: "overdueYrs",  label: "Overdue (Years)", cls: "col-overdue-cell", wch: 15 },
+      { key: "overdueDays", label: "Overdue in Days (Excluding starting date)", cls: "col-overdue-cell", wch: 24 }
     ];
   }
 
@@ -340,7 +341,8 @@ function renderHiddenColsBar() {
     chip.type = "button";
     chip.className = "unhide-chip";
     chip.title = "Click to unhide column";
-    chip.innerHTML = `+ ${col.label}`;
+    const displayLabel = /CP\s*\/\s*CF\s*\/\s*P/i.test(col.label) ? "Progress Status" : col.label;
+    chip.innerHTML = `+ ${displayLabel}`;
     chip.addEventListener("click", () => {
       HIDDEN_COLS.delete(col.key);
       renderDashboard();
@@ -1456,7 +1458,7 @@ function renderScpTspAbstract(filtered, visibleCols) {
   requestAnimationFrame(syncStickyLeftOffsets);
 }
 
-// ================= COMPLETE DETAILS RENDERER (ALL 31 COLUMNS) =================
+// ================= COMPLETE DETAILS RENDERER (ALL 33 COLUMNS) =================
 function renderCompleteDetails(filtered, visibleCols) {
   const tbody = el("abstractBody");
   const tfoot = el("abstractFoot");
@@ -1912,6 +1914,7 @@ el("btnExcel")?.addEventListener("click", () => {
   const { wb, fileName } = buildFormattedExcelWorkbook(customOrder);
   XLSX.writeFile(wb, `${fileName}.xlsx`);
 });
+
 el("btnPdf")?.addEventListener("click", () => window.print());
 
 // ================= EVENT WIRING =================
@@ -2096,7 +2099,7 @@ el("btnDismissLiveUpdate")?.addEventListener("click", () => {
   hideLiveUpdatePill();
 });
 
-// ================= PAST DATE ABSTRACT (HISTORY ENGINE) =================
+// ================= PAST DATE ABSTRACT (SMART DEDUP HISTORY ENGINE) =================
 let LIVE_DATA_RAW = null;
 let ACTIVE_HISTORY_KEY = "LIVE";
 let HISTORY_INDEX = {};
@@ -2127,6 +2130,16 @@ function formatSnapshotCaptured(isoStr) {
     hour12: true
   }).toLowerCase();
   return `${datePart}, ${timePart}`;
+}
+
+function computeSnapshotSignature(liveData) {
+  const str = JSON.stringify({ grants: liveData.grants || {}, works: liveData.works || [] });
+  let hash = 5381;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) + hash) + str.charCodeAt(i);
+    hash |= 0;
+  }
+  return `${(liveData.works || []).length}_${hash >>> 0}`;
 }
 
 function mountHistoryUi() {
@@ -2188,7 +2201,8 @@ function syncHistoryDropdownUI() {
     keys.map(k => {
       const item = HISTORY_INDEX[k] || {};
       const lbl = item.label || k.split("-").reverse().join("/");
-      return `<option value="${k}">${lbl} (Saved snapshot)</option>`;
+      const suffix = item.noChanges ? "" : " (Saved snapshot)";
+      return `<option value="${k}">${lbl}${suffix}</option>`;
     }).join("");
 
   sel.value = (ACTIVE_HISTORY_KEY !== "LIVE" && HISTORY_INDEX[ACTIVE_HISTORY_KEY])
@@ -2202,9 +2216,10 @@ function syncHistoryDropdownUI() {
     if (isSnap) {
       const item = HISTORY_INDEX[sel.value] || {};
       const lbl = item.label || sel.value.split("-").reverse().join("/");
+      const suffix = item.noChanges ? "" : " (Saved snapshot)";
       const captured = formatSnapshotCaptured(item.savedAt);
       const capturedPart = captured ? ` • Captured: ${captured}` : "";
-      bannerText.innerHTML = `&#128230; Viewing Archived Abstract: <span class="archive-banner-date">${lbl} (Saved snapshot)</span>${capturedPart} (Live data is untouched)`;
+      bannerText.innerHTML = `&#128230; Viewing Archived Abstract: <span class="archive-banner-date">${lbl}${suffix}</span>${capturedPart} (Live data is untouched)`;
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
@@ -2233,6 +2248,35 @@ async function saveSnapshotToFirebase(liveData) {
   const { dateKey, label } = getIstDateParts(new Date());
   const savedAt = new Date().toISOString();
   const base = `${FIREBASE_DB_URL.replace(/\/$/, "")}${HISTORY_BASE_PATH}`;
+  const signature = computeSnapshotSignature(liveData);
+
+  // Check latest existing snapshot — if data is unchanged, extend date range instead of duplicating
+  const existingKeys = Object.keys(HISTORY_INDEX || {}).sort().reverse();
+  const latestKey = existingKeys[0];
+  const latestEntry = latestKey ? HISTORY_INDEX[latestKey] : null;
+
+  if (latestEntry && latestEntry.signature === signature && latestKey !== dateKey) {
+    const startLabel = latestEntry.startLabel || latestKey.split("-").reverse().join("/");
+    const updatedIdx = {
+      ...latestEntry,
+      startLabel,
+      endLabel: label,
+      endDateKey: dateKey,
+      label: `${startLabel} to ${label} (Same data / No edits)`,
+      savedAt,
+      noChanges: true
+    };
+    const idxRes = await fetch(`${base}/index/${latestKey}.json`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updatedIdx)
+    });
+    if (!idxRes.ok) throw new Error(`History index update failed (HTTP ${idxRes.status})`);
+
+    HISTORY_INDEX[latestKey] = updatedIdx;
+    syncHistoryDropdownUI();
+    return updatedIdx;
+  }
 
   const snapshotPayload = {
     dateKey,
@@ -2253,8 +2297,11 @@ async function saveSnapshotToFirebase(liveData) {
   const idxEntry = {
     dateKey,
     label,
+    startLabel: label,
     savedAt,
-    worksCount: liveData.works.length
+    signature,
+    worksCount: liveData.works.length,
+    noChanges: false
   };
   const idxRes = await fetch(`${base}/index/${dateKey}.json`, {
     method: "PUT",
@@ -2269,13 +2316,17 @@ async function saveSnapshotToFirebase(liveData) {
   return idxEntry;
 }
 
-// Browser fallback: if opened after 9:30 PM IST and today's snapshot isn't saved yet
+// Browser fallback: if opened after 9:30 PM IST and today's date isn't recorded yet
 async function maybeAutoSaveNightlySnapshot() {
   if (!LIVE_DATA_RAW) return;
   const { dateKey, hour, minute } = getIstDateParts(new Date());
   const pastCutoff = hour > NIGHTLY_SNAPSHOT_HOUR_IST ||
     (hour === NIGHTLY_SNAPSHOT_HOUR_IST && minute >= NIGHTLY_SNAPSHOT_MIN_IST);
-  if (!pastCutoff || HISTORY_INDEX[dateKey]) return;
+
+  const alreadyRecordedToday = Boolean(HISTORY_INDEX[dateKey]) ||
+    Object.values(HISTORY_INDEX || {}).some(item => item && item.endDateKey === dateKey);
+
+  if (!pastCutoff || alreadyRecordedToday) return;
 
   try {
     await saveSnapshotToFirebase(LIVE_DATA_RAW);
@@ -2368,7 +2419,7 @@ mountHistoryUi();
 loadData(false).then(() => loadHistoryIndex());
 startLiveSyncWatcher();
 
-// ================= ENHANCEMENTS: PDF EMAIL SHARE, HIDE FILTERS, MOVABLE COLS, UNITS & PROGRESS STATUS =================
+// ================= ENHANCEMENTS: EMAIL SHARE (PDF & EXCEL), MOVABLE COLS, UNITS & PROGRESS STATUS =================
 (function initNorthDashboardEnhancements() {
   const COL_ORDER_STORAGE_KEY = "mi_north_col_orders_v1";
   let savedColOrders = {};
@@ -2380,7 +2431,6 @@ startLiveSyncWatcher();
 
   let tableObserver = null;
   let dragFromIdx = null;
-  let filtersHidden = false;
 
   // --- Helpers ---
   function getActiveTabKey() {
@@ -2401,7 +2451,6 @@ startLiveSyncWatcher();
   function isAmountColumnHeader(text) {
     if (!text) return false;
     const t = text.toLowerCase();
-    // Exclude count, date, status, or index columns
     if (/ಸಂಖ್ಯೆ|ದಿನಾಂಕ|ಕ್ರ\.?ಸಂ|count|status|progress|date|sl\.?\s*no|cp\s*\/\s*cf/i.test(text)) {
       return false;
     }
@@ -2463,14 +2512,13 @@ startLiveSyncWatcher();
 
       const tabKey = getActiveTabKey();
 
-      // Tag original column indexes before applying saved order
       headers.forEach((th, idx) => {
         if (th.dataset.origIdx === undefined) {
           th.dataset.origIdx = String(idx);
         }
       });
 
-      // 1. Rename CP/CF/P/TBS/TP/ETS -> Progress Status & mark Amount columns
+      // 1. Rename CP/CF/P/TBS/TP/ETS -> Progress Status & mark Amount headers with (ರೂ.ಲಕ್ಷಗಳಲ್ಲಿ)
       headers.forEach(th => {
         const cleanText = getCleanHeaderText(th);
 
@@ -2609,34 +2657,7 @@ startLiveSyncWatcher();
     tableObserver.observe(table, { childList: true, subtree: true });
   }
 
-  // --- Hide Filters Toggle ---
-  function findFilterPanel() {
-    const known = document.querySelector("#filterPanel, #filtersSection, .filters-grid, .filter-bar, .filters-container, .filter-controls");
-    if (known) return known;
-    const selects = Array.from(document.querySelectorAll("select"))
-      .filter(s => s.id !== "historyDateSelect");
-    if (selects.length < 2) return null;
-    let node = selects[0].parentElement;
-    while (node && node !== document.body) {
-      if (node.contains(selects[selects.length - 1])) return node;
-      node = node.parentElement;
-    }
-    return null;
-  }
-
-  function toggleFiltersBar() {
-    const panel = findFilterPanel();
-    if (!panel) return;
-    filtersHidden = !filtersHidden;
-    panel.classList.toggle("filters-collapsed-panel", filtersHidden);
-
-    const btn = document.getElementById("btnBarToggleFilters");
-    if (btn) {
-      btn.innerHTML = filtersHidden ? "&#9660; Show Filters" : "&#9650; Hide Filters";
-    }
-  }
-
-  // --- Formatted A3 Landscape PDF Generator for Email (Matches Download PDF) ---
+  // --- Formatted A3 Landscape PDF Generator for Email ---
   function loadExternalScript(src) {
     return new Promise((resolve, reject) => {
       if (document.querySelector(`script[src="${src}"]`)) return resolve();
@@ -2932,7 +2953,7 @@ startLiveSyncWatcher();
               </div>
               <div class="email-field">
                 <label for="emailFromInput">Your Email ID (Sender / Reply-To) *</label>
-                <input type="email" id="emailFromInput" placeholder="yourname@gmail.com" required />
+                <input type="email" id="emailFromInput" placeholder="ceminorthzone@gmail.com" required />
               </div>
               <div class="email-field">
                 <label for="emailToInput">Send To Email ID (separate multiple with commas) *</label>
@@ -2976,9 +2997,8 @@ startLiveSyncWatcher();
         const subjInput = document.getElementById("emailSubjectInput");
         if (subjInput) subjInput.value = `North Zone Abstract - ${tabName} (${snapTag})`;
 
-        const DEFAULT_SENDER_EMAIL = "ceminorthzone@gmail.com";
         const fromInput = document.getElementById("emailFromInput");
-        if (fromInput && !fromInput.value) fromInput.value = DEFAULT_SENDER_EMAIL;
+        if (fromInput) fromInput.value = DEFAULT_SENDER_EMAIL;
 
         const statusEl = document.getElementById("emailStatusMsg");
         if (statusEl) {
@@ -2986,7 +3006,7 @@ startLiveSyncWatcher();
           statusEl.textContent = "";
         }
         modal.classList.remove("hidden");
-        fromInput?.focus();
+        document.getElementById("emailToInput")?.focus();
       });
 
       document.getElementById("shareEmailForm")?.addEventListener("submit", async e => {
@@ -3005,7 +3025,6 @@ startLiveSyncWatcher();
         statusEl.className = "email-status-msg hidden";
 
         try {
-          localStorage.setItem("mi_north_last_sender_email", fromEmail);
           const tabName = getActiveTabKey();
           const isSnapshot = typeof ACTIVE_HISTORY_KEY !== "undefined" && ACTIVE_HISTORY_KEY !== "LIVE";
           const snapStamp = isSnapshot ? ACTIVE_HISTORY_KEY : new Date().toISOString().slice(0, 10);
@@ -3078,6 +3097,7 @@ startLiveSyncWatcher();
       });
     }
   }
+
   // Boot once DOM & historyBar are ready
   setTimeout(() => {
     mountToolbarControls();
