@@ -1666,6 +1666,7 @@ html, body {
   margin: 0;
   accent-color: #1d4ed8;
 }
+
 /* ================= EXECUTIVE PORTAL VISUAL UPGRADE (SCREEN ONLY) ================= */
 @media screen {
   :root {
@@ -1678,7 +1679,7 @@ html, body {
     --portal-ink: #182230;
     --portal-muted: #5b6778;
     --portal-shadow-sm: 0 2px 8px rgba(15, 29, 52, 0.05);
-    --portal-shadow-md: 0 8px 24px rgba(15, 29, 52, 0.07);
+    --portal-shadow-md: 0 6px 18px rgba(15, 29, 52, 0.08);
   }
 
   body {
@@ -1776,30 +1777,31 @@ html, body {
   #historyBar {
     background: linear-gradient(180deg, #faf8f3 0%, #f3efe6 100%) !important;
     border: 1px solid var(--portal-border) !important;
-    border-radius: 12px !important;
-    padding: 10px 14px !important;
-    margin-bottom: 10px !important;
+    border-radius: 11px !important;
+    padding: 8px 12px !important;
+    margin-bottom: 8px !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
   }
 
   .history-picker-pill {
     background: #ffffff !important;
     border: 1px solid #d5d0c4 !important;
-    border-radius: 10px !important;
+    border-radius: 9px !important;
     box-shadow: 0 1px 3px rgba(15, 29, 52, 0.05);
   }
 
-  /* Executive KPI Summary Strip */
+  /* Compact Kannada Executive KPI Summary Strip */
   .exec-kpi-strip {
     display: grid;
-    grid-template-columns: repeat(5, minmax(175px, 1fr));
-    gap: 12px;
-    margin: 0 0 12px 0;
+    grid-template-columns: repeat(5, minmax(150px, 1fr));
+    gap: 8px;
+    margin: 0 0 8px 0;
+    font-family: 'Noto Sans Kannada', 'Tunga', system-ui, sans-serif;
   }
 
-  @media (max-width: 1100px) {
+  @media (max-width: 1080px) {
     .exec-kpi-strip {
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     }
   }
 
@@ -1807,13 +1809,13 @@ html, body {
     position: relative;
     background: var(--portal-card);
     border: 1px solid var(--portal-border);
-    border-top: 3px solid var(--kpi-accent, #1e3a8a);
-    border-radius: 12px;
-    padding: 11px 14px;
-    box-shadow: var(--portal-shadow-sm);
+    border-top: 2.5px solid var(--kpi-accent, #1e3a8a);
+    border-radius: 10px;
+    padding: 7px 10px;
+    box-shadow: 0 1px 4px rgba(15, 29, 52, 0.04);
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     transition: transform 0.15s ease, box-shadow 0.15s ease;
   }
 
@@ -1823,57 +1825,52 @@ html, body {
   }
 
   .exec-kpi-label {
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.45px;
     color: var(--portal-muted);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-  }
-
-  .exec-kpi-value {
-    font-size: 20px;
-    font-weight: 800;
-    color: var(--portal-navy-1);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.3px;
+    gap: 4px;
     line-height: 1.25;
   }
 
+  .exec-kpi-value {
+    font-size: 15.5px;
+    font-weight: 800;
+    color: var(--portal-navy-1);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.2px;
+    line-height: 1.2;
+  }
+
   .exec-kpi-unit {
-    font-size: 11.5px;
+    font-size: 10.5px;
     font-weight: 600;
     color: var(--portal-muted);
     margin-left: 3px;
   }
 
   .exec-kpi-sub {
-    font-size: 11.5px;
+    font-size: 10px;
     font-weight: 600;
     color: #475569;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .exec-kpi-pill {
     display: inline-flex;
     align-items: center;
-    padding: 1px 7px;
+    padding: 1px 6px;
     border-radius: 999px;
-    font-size: 10.5px;
+    font-size: 9.5px;
     font-weight: 700;
     background: #eef2ff;
     color: #1e40af;
-  }
-
-  .exec-kpi-pill.warn {
-    background: #fef3c7;
-    color: #b45309;
+    flex-shrink: 0;
   }
 
   .exec-kpi-pill.good {
@@ -1886,51 +1883,75 @@ html, body {
     color: #b91c1c;
   }
 
-  /* Financial Table Refinement */
+  /* Classic Official Abstract Table Theme (Exact Sky-Blue, Rose, Pure White & Crisp Borders) */
   #abstractTable {
     font-variant-numeric: tabular-nums;
-    border-color: #d8d3c8 !important;
+    border-color: #64748b !important;
   }
 
   #abstractTable thead tr:first-child th {
-    background: linear-gradient(180deg, #e5effa 0%, #d4e4f5 100%) !important;
-    color: #0f2547 !important;
-    border-color: #bfd2e6 !important;
+    background: #d6e6f5 !important;
+    color: #000000 !important;
+    border: 1px solid #64748b !important;
     font-weight: 700 !important;
-    padding-top: 9px !important;
-    padding-bottom: 8px !important;
   }
 
   #abstractTable thead tr.num-row th {
-    background: #f5dce4 !important;
-    color: #4c1d2e !important;
-    border-color: #e2c2cd !important;
-    font-size: 11px !important;
+    background: #f3d0db !important;
+    color: #000000 !important;
+    border: 1px solid #64748b !important;
+    font-weight: 700 !important;
   }
 
   #abstractTable tbody tr.data-row td {
-    border-color: #e6e2d8 !important;
-    transition: background-color 0.12s ease;
+    background-color: #ffffff;
+    color: #000000;
+    border: 1px solid #8a9bb0 !important;
   }
 
-  #abstractTable tbody tr.data-row:nth-child(even) td {
-    background-color: #fcfbf8;
+  #abstractTable tbody tr.data-row td.merged-grant-cell {
+    background-color: #ffffff !important;
+    border: 1px solid #8a9bb0 !important;
   }
 
   #abstractTable tbody tr.data-row:hover td {
-    background-color: #eef5ff !important;
+    background-color: #eef6ff !important;
   }
 
   #abstractTable tbody tr.subtotal-row td {
-    border-top: 1.5px solid #e3bfa9 !important;
-    border-bottom: 1.5px solid #e3bfa9 !important;
+    background-color: #fde6d8 !important;
+    color: #000000 !important;
+    font-weight: 700 !important;
+    border: 1px solid #64748b !important;
+  }
+
+  #abstractTable tbody tr.subtotal-row.zone-subtotal td {
+    background-color: #fad8c3 !important;
+  }
+
+  #abstractTable tbody tr.subtotal-row.div-grand-subtotal td {
+    background-color: #d99694 !important;
+  }
+
+  #abstractTable tbody tr.scp-cat-sub td {
+    background-color: #f1f5f9 !important;
+    color: #000000 !important;
+    font-weight: 700 !important;
+    border: 1px solid #64748b !important;
+  }
+
+  #abstractTable tbody tr.scp-banner-row td {
+    background-color: #e8eef6 !important;
+    color: #0f172a !important;
+    font-weight: 700 !important;
+    border: 1px solid #64748b !important;
   }
 
   #abstractTable tfoot tr.grand-row td {
-    background: linear-gradient(180deg, #17345e 0%, #0e2342 100%) !important;
+    background: #16325c !important;
     color: #ffffff !important;
-    border-color: #274a7a !important;
-    letter-spacing: 0.15px;
+    font-weight: 700 !important;
+    border: 1px solid #334155 !important;
   }
 
   /* Subtle Modern Scrollbars */
